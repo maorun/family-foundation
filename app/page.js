@@ -33,6 +33,7 @@ import {
   getEffectiveFormValues,
   getRelationshipOption,
   parseNumber,
+  parseQueryParams,
   validateFormValues,
   validateMaintenanceEvents,
   validatePersonalTaxSteps,
@@ -231,6 +232,8 @@ export default function Home() {
     result: DEFAULT_RESULT,
   });
 
+  const [importBannerVisible, setImportBannerVisible] = useState(false);
+
   // Local state for the property value slider UI
   const [propertyTotalStr, setPropertyTotalStr] = useState(() => {
     const bv = parseFloat(DEFAULT_FORM_VALUES.buildingValue) || 0;
@@ -258,53 +261,78 @@ export default function Home() {
     setBuildingRatio((prev) => (prev !== ratio ? ratio : prev));
   }, [formValues.buildingValue, formValues.landValue]);
 
-  // Load saved values from localStorage on first mount
+  // Load saved values from localStorage and apply URL query parameters on first mount
   useEffect(() => {
+    let loadedConfig = null;
+    let loadedScenarios = [];
+
     try {
       const savedV2 = localStorage.getItem(STORAGE_KEY_V2);
       const savedLegacy = savedV2 ? null : localStorage.getItem(STORAGE_KEY_V1);
       const saved = savedV2 ?? savedLegacy;
-      if (!saved) return;
-      const parsed = JSON.parse(saved);
-      let payload;
-      if (parsed?.version === STORAGE_VERSION) {
-        payload = parsed;
-      } else if (parsed?.version === undefined) {
-        payload = { version: STORAGE_VERSION, current: parsed, scenarios: [] };
-      } else {
-        return;
-      }
-      const currentConfig = normalizeConfig(payload.current);
-      const nextResult = calculateResultFromConfig(currentConfig);
-      const nextScenarios = Array.isArray(payload.scenarios)
-        ? payload.scenarios
-            .filter((scenario) => typeof scenario?.name === "string" && scenario.name.trim().length > 0)
-            .map((scenario) => ({
-              name: scenario.name.trim(),
-              config: normalizeConfig(scenario.config),
-            }))
-        : [];
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setState({
-        ...currentConfig,
-        scenarios: nextScenarios,
-        scenarioNameInput: "",
-        activeScenarioName: "",
-        result: nextResult,
-      });
-      localStorage.setItem(
-        STORAGE_KEY_V2,
-        JSON.stringify({
-          version: STORAGE_VERSION,
-          current: currentConfig,
-          scenarios: nextScenarios,
-        }),
-      );
-      if (localStorage.getItem(STORAGE_KEY_V1)) {
-        localStorage.removeItem(STORAGE_KEY_V1);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        let payload = null;
+        if (parsed?.version === STORAGE_VERSION) {
+          payload = parsed;
+        } else if (parsed?.version === undefined) {
+          payload = { version: STORAGE_VERSION, current: parsed, scenarios: [] };
+        }
+        if (payload) {
+          loadedConfig = normalizeConfig(payload.current);
+          loadedScenarios = Array.isArray(payload.scenarios)
+            ? payload.scenarios
+                .filter((scenario) => typeof scenario?.name === "string" && scenario.name.trim().length > 0)
+                .map((scenario) => ({
+                  name: scenario.name.trim(),
+                  config: normalizeConfig(scenario.config),
+                }))
+            : [];
+          localStorage.setItem(
+            STORAGE_KEY_V2,
+            JSON.stringify({
+              version: STORAGE_VERSION,
+              current: loadedConfig,
+              scenarios: loadedScenarios,
+            }),
+          );
+          if (localStorage.getItem(STORAGE_KEY_V1)) {
+            localStorage.removeItem(STORAGE_KEY_V1);
+          }
+        }
       }
     } catch {
       // ignore storage errors
+    }
+
+    const queryParams = parseQueryParams(window.location.search);
+    const hasQueryParams = Object.keys(queryParams.formValues).length > 0;
+
+    if (!loadedConfig && !hasQueryParams) return;
+
+    const baseConfig = loadedConfig ?? normalizeConfig();
+    const mergedConfig = hasQueryParams
+      ? normalizeConfig({
+          ...baseConfig,
+          formValues: {
+            ...baseConfig.formValues,
+            ...queryParams.formValues,
+          },
+        })
+      : baseConfig;
+    const nextResult = calculateResultFromConfig(mergedConfig);
+
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setState({
+      ...mergedConfig,
+      scenarios: loadedScenarios,
+      scenarioNameInput: "",
+      activeScenarioName: "",
+      result: nextResult,
+    });
+
+    if (hasQueryParams && queryParams.source === "buisness-calculation") {
+      setImportBannerVisible(true);
     }
   }, []);
 
@@ -1465,6 +1493,20 @@ export default function Home() {
             <span className={styles.statusBadge}>Installierbar auf Mobil & Desktop</span>
           </div>
         </section>
+
+        {importBannerVisible && (
+          <div className={`${styles.importBanner} ${styles.noPrint}`} role="status">
+            <span>Parameter aus GmbH-Kalkulator übernommen.</span>
+            <button
+              type="button"
+              onClick={() => setImportBannerVisible(false)}
+              className={styles.importBannerClose}
+              aria-label="Hinweis schließen"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         <section className={`${styles.panel} ${styles.noPrint}`}>
           <h2>Eingaben</h2>

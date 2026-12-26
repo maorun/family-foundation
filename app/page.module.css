@@ -64,6 +64,35 @@
   font-weight: 700;
 }
 
+.importBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  border-radius: 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  font-weight: 600;
+}
+
+.importBannerClose {
+  background: transparent;
+  border: none;
+  color: #1e40af;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.importBannerClose:hover {
+  background: #dbeafe;
+}
+
 .bundeslandRow {
   max-width: 320px;
 }

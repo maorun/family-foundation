@@ -12,6 +12,7 @@ import {
   createProjectionInput,
   getEffectiveFormValues,
   getRelationshipOption,
+  parseQueryParams,
   validateFormValues,
   validateMaintenanceEvents,
   validatePersonalTaxSteps,
@@ -733,3 +734,84 @@ describe("Layout metadata and viewport configuration", () => {
     expect(viewport.initialScale).toBe(1);
   });
 });
+
+describe("parseQueryParams", () => {
+  it("parses all supported query parameters and source as strings", () => {
+    const search =
+      "?source=buisness-calculation&initialCapital=245123.46&etfReturnRate=7.5&inflationRate=2.2&etfBasisInterestRate=2.53&saverAllowance=1000&projectionYears=15";
+    expect(parseQueryParams(search)).toEqual({
+      formValues: {
+        initialCapital: "245123.46",
+        etfReturnRate: "7.5",
+        inflationRate: "2.2",
+        etfBasisInterestRate: "2.53",
+        saverAllowance: "1000",
+        projectionYears: "15",
+      },
+      source: "buisness-calculation",
+    });
+  });
+
+  it("returns empty formValues when search is empty or missing", () => {
+    expect(parseQueryParams("")).toEqual({ formValues: {} });
+    expect(parseQueryParams(null)).toEqual({ formValues: {} });
+    expect(parseQueryParams(undefined)).toEqual({ formValues: {} });
+  });
+
+  it("ignores unknown parameters", () => {
+    const search = "?foo=bar&loanAmount=500000&initialCapital=150000";
+    expect(parseQueryParams(search)).toEqual({
+      formValues: {
+        initialCapital: "150000",
+      },
+    });
+  });
+
+  it("discards non-finite, empty, and negative values", () => {
+    const search =
+      "?initialCapital=-100&etfReturnRate=NaN&inflationRate=Infinity&etfBasisInterestRate=-Infinity&saverAllowance=abc&projectionYears=-5&source=%20%20";
+    expect(parseQueryParams(search)).toEqual({
+      formValues: {},
+    });
+  });
+
+  it("accepts zero values for non-negative numeric parameters", () => {
+    const search = "?initialCapital=0&etfReturnRate=0&inflationRate=0&etfBasisInterestRate=0&saverAllowance=0";
+    expect(parseQueryParams(search)).toEqual({
+      formValues: {
+        initialCapital: "0",
+        etfReturnRate: "0",
+        inflationRate: "0",
+        etfBasisInterestRate: "0",
+        saverAllowance: "0",
+      },
+    });
+  });
+
+  it("clamps projectionYears to 1..50 and rounds non-integers", () => {
+    expect(parseQueryParams("?projectionYears=0")).toEqual({
+      formValues: { projectionYears: "1" },
+    });
+    expect(parseQueryParams("?projectionYears=1")).toEqual({
+      formValues: { projectionYears: "1" },
+    });
+    expect(parseQueryParams("?projectionYears=50")).toEqual({
+      formValues: { projectionYears: "50" },
+    });
+    expect(parseQueryParams("?projectionYears=100")).toEqual({
+      formValues: { projectionYears: "50" },
+    });
+    expect(parseQueryParams("?projectionYears=15.6")).toEqual({
+      formValues: { projectionYears: "16" },
+    });
+  });
+
+  it("accepts URLSearchParams instances", () => {
+    const params = new URLSearchParams({ initialCapital: "300000", source: "buisness-calculation" });
+    expect(parseQueryParams(params)).toEqual({
+      formValues: { initialCapital: "300000" },
+      source: "buisness-calculation",
+    });
+  });
+});
+

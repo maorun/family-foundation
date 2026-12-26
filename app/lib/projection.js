@@ -1642,3 +1642,48 @@ export const DEFAULT_RESULT = calculateProjection({
     false,
   ),
 });
+
+const ALLOWED_QUERY_PARAM_KEYS = [
+  "initialCapital",
+  "etfReturnRate",
+  "inflationRate",
+  "etfBasisInterestRate",
+  "saverAllowance",
+];
+
+/**
+ * Parst und validiert erlaubte Startparameter aus URL-Query-Parametern.
+ * Unbekannte Parameter sowie nicht-finite oder negative Werte werden verworfen;
+ * `projectionYears` wird auf den Ganzzahlbereich 1..50 begrenzt.
+ *
+ * @param {string | URLSearchParams | null | undefined} search
+ * @returns {{ formValues: Record<string, string>, source?: string }}
+ */
+export function parseQueryParams(search) {
+  const params = search instanceof URLSearchParams ? search : new URLSearchParams(search ?? "");
+  const formValues = {};
+
+  for (const key of ALLOWED_QUERY_PARAM_KEYS) {
+    const raw = params.get(key);
+    if (raw === null) continue;
+    const parsed = parseNumber(raw);
+    if (parsed !== null && parsed >= 0) {
+      formValues[key] = String(parsed);
+    }
+  }
+
+  const rawYears = params.get("projectionYears");
+  if (rawYears !== null) {
+    const parsedYears = parseNumber(rawYears);
+    if (parsedYears !== null && parsedYears >= 0) {
+      const clampedYears = Math.min(50, Math.max(1, Math.round(parsedYears)));
+      formValues.projectionYears = String(clampedYears);
+    }
+  }
+
+  const rawSource = params.get("source");
+  const trimmedSource = rawSource ? rawSource.trim() : "";
+
+  return trimmedSource ? { formValues, source: trimmedSource } : { formValues };
+}
+

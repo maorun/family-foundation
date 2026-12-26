@@ -15,6 +15,18 @@ Ein deutschsprachiger Rechner zur modellhaften Vermögens- und Ergebnisplanung f
 
 Die Eingaben umfassen unter anderem Renditen, Steuersätze, Betrachtungszeitraum, persönliche Besteuerung von Darlehenszinsen und den Umgang mit Überschüssen. Optionale Bereiche lassen sich in der Eingabemaske aktivieren.
 
+### Startparameter über URL-Query-Parameter
+
+Eingabefelder können optional direkt über URL-Query-Parameter (rein clientseitig im Browser) vorbefüllt werden, z. B. beim Absprung aus `maorun/buisness-calculation`:
+
+- `initialCapital`: Stiftungskapital bei Gründung in € (Zahl ≥ 0)
+- `etfReturnRate`: ETF-Rendite p.a. in % (Zahl ≥ 0)
+- `inflationRate`: Inflationsrate p.a. in % (Zahl ≥ 0)
+- `etfBasisInterestRate`: Gesetzlicher Basiszins in % (Zahl ≥ 0)
+- `saverAllowance`: Sparer-Pauschbetrag in € (Zahl ≥ 0)
+- `projectionYears`: Betrachtungszeitraum in Jahren (Ganzzahl 1–50)
+- `source`: Optionaler Herkunftshinweis (bei `buisness-calculation` wird ein Hinweis-Banner angezeigt)
+
 ## Voraussetzungen
 
 - Node.js (LTS empfohlen)

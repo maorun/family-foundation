@@ -43,6 +43,11 @@ import {
   normalizeConfig,
   parseImportedScenariosJson,
 } from "./lib/scenarios";
+import ScenarioManager from "./components/ScenarioManager";
+import SensitivityPanel from "./components/SensitivityPanel";
+import StickyFooter from "./components/StickyFooter";
+import SummaryCardsSection from "./components/SummaryCardsSection";
+import WealthChartPanel from "./components/WealthChartPanel";
 
 // Keep v1 key for backward compatibility with previously persisted browser state.
 // v1 stored the raw form state object without version/scenario metadata.
@@ -1844,80 +1849,19 @@ export default function Home() {
               )}
             </div>
           ) : null}
-          <div className={styles.taxStepsSection}>
-            <span className={styles.fieldLabel}>Szenarien speichern</span>
-            <p className={styles.hint}>
-              Aktuelle Konfiguration unter einem Namen speichern und später wieder laden.
-            </p>
-            <div className={styles.scenarioActions}>
-              <input
-                id="scenarioNameInput"
-                type="text"
-                value={scenarioNameInput}
-                onChange={(event) => handleScenarioNameInputChange(event.target.value)}
-                className={styles.fieldInput}
-                placeholder="z. B. Konservativ"
-              />
-              <button type="button" onClick={handleSaveScenario} className={styles.taxStepAddButton}>
-                Szenario speichern
-              </button>
-              <button
-                type="button"
-                onClick={handleExportScenariosJson}
-                className={styles.taxStepAddButton}
-              >
-                Export (JSON)
-              </button>
-              <button
-                type="button"
-                onClick={() => scenarioFileInputRef.current?.click()}
-                className={styles.taxStepAddButton}
-              >
-                Import (JSON)
-              </button>
-              <input
-                ref={scenarioFileInputRef}
-                type="file"
-                accept=".json,application/json"
-                onChange={handleImportScenariosJson}
-                style={{ display: "none" }}
-                aria-label="Szenarien als JSON importieren"
-              />
-            </div>
-            {scenarioImportNotice && (
-              <p
-                className={
-                  scenarioImportNotice.type === "error" ? styles.errorText : styles.hint
-                }
-                role="status"
-              >
-                {scenarioImportNotice.text}
-              </p>
-            )}
-            {scenarios.length > 0 && (
-              <div className={styles.scenarioList}>
-                {scenarios.map((scenario) => (
-                  <div key={scenario.name} className={styles.scenarioItem}>
-                    <button
-                      type="button"
-                      onClick={() => handleLoadScenario(scenario.name)}
-                      className={styles.scenarioLoadButton}
-                    >
-                      {scenario.name}
-                      {activeScenarioName === scenario.name ? " (aktiv)" : ""}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteScenario(scenario.name)}
-                      className={styles.taxStepRemoveButton}
-                    >
-                      Löschen
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <ScenarioManager
+            scenarioNameInput={scenarioNameInput}
+            onScenarioNameInputChange={handleScenarioNameInputChange}
+            onSaveScenario={handleSaveScenario}
+            onExportScenariosJson={handleExportScenariosJson}
+            onImportScenariosJson={handleImportScenariosJson}
+            scenarioFileInputRef={scenarioFileInputRef}
+            scenarioImportNotice={scenarioImportNotice}
+            scenarios={scenarios}
+            activeScenarioName={activeScenarioName}
+            onLoadScenario={handleLoadScenario}
+            onDeleteScenario={handleDeleteScenario}
+          />
           <div className={styles.checkboxRow}>
             <input
               id="bulletLoan"
@@ -2199,160 +2143,18 @@ export default function Home() {
           </p>
         </section>
 
-        <section className={`${styles.panel} ${styles.noPrint}`}>
-          <h2>Export</h2>
-          <div className={styles.scenarioActions}>
-            <button type="button" onClick={handleExportCsv} className={styles.taxStepAddButton}>
-              CSV exportieren
-            </button>
-            <button type="button" onClick={handlePrint} className={styles.taxStepAddButton}>
-              Druckansicht / PDF
-            </button>
-          </div>
-        </section>
+        <SummaryCardsSection
+          cards={cards}
+          onExportCsv={handleExportCsv}
+          onPrint={handlePrint}
+        />
 
-        <section>
-          <div className={styles.cards}>
-            {cards.map((card) => (
-              <article key={card.title} className={styles.card}>
-                <h3 className={styles.cardTitle}>{card.title}</h3>
-                <div className={styles.value}>{card.value}</div>
-                <div>{card.detail}</div>
-              </article>
-            ))}
-          </div>
-        </section>
+        <SensitivityPanel
+          projectionYears={result.input.projectionYears}
+          sensitivityScenarios={sensitivityScenarios}
+        />
 
-        <section className={styles.panel}>
-          <h2>Sensitivitätsanalyse</h2>
-          <p className={styles.hint}>
-            Ergebnis = Vermögensvorteil (Stiftung + Person) gegenüber dem Vergleich im Jahr {result.input.projectionYears}.
-          </p>
-          <div className={styles.cards}>
-            {sensitivityScenarios.map((scenario) => (
-              <article key={scenario.id} className={styles.card}>
-                <h3 className={styles.cardTitle}>{scenario.title}</h3>
-                <div className={styles.value}>{formatCurrency(scenario.outcomeDelta)}</div>
-                <div>
-                  Veränderung gegenüber Basis:{" "}
-                  <strong
-                    className={
-                      scenario.impact === 0
-                        ? styles.neutral
-                        : scenario.impact < 0
-                          ? styles.negative
-                          : styles.positive
-                    }
-                  >
-                    {formatSignedCurrency(scenario.impact)}
-                  </strong>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className={styles.panel}>
-          <h2>Vermögensverlauf</h2>
-          <p className={styles.hint}>
-            Das Diagramm aktualisiert sich direkt bei jeder Parameteränderung.
-          </p>
-          <div className={styles.chartWrap}>
-            <svg
-              viewBox={`0 0 ${wealthChart.chartWidth} ${wealthChart.chartHeight}`}
-              className={styles.chart}
-              role="img"
-              aria-label="Zeitlicher Verlauf von Stiftungs-, Privat- und Gesamtvermögen"
-            >
-              {wealthChart.yTicks.map((tick) => (
-                <g key={`y-${tick.y}`}>
-                  <line
-                    x1={wealthChart.margin.left}
-                    y1={tick.y}
-                    x2={wealthChart.chartWidth - wealthChart.margin.right}
-                    y2={tick.y}
-                    className={styles.chartGridLine}
-                  />
-                  <text x={wealthChart.margin.left - 6} y={tick.y + 4} className={styles.chartAxisLabel}>
-                    {formatCurrency(tick.value)}
-                  </text>
-                </g>
-              ))}
-
-              {wealthChart.xTicks.map((tick) => (
-                <g key={`x-${tick.year}`}>
-                  <line
-                    x1={tick.x}
-                    y1={wealthChart.margin.top}
-                    x2={tick.x}
-                    y2={wealthChart.chartHeight - wealthChart.margin.bottom}
-                    className={styles.chartGridLineVertical}
-                  />
-                  <text
-                    x={tick.x}
-                    y={wealthChart.chartHeight - wealthChart.xAxisLabelOffset}
-                    className={styles.chartAxisLabelX}
-                  >
-                    {tick.year}
-                  </text>
-                </g>
-              ))}
-
-              {wealthChart.lines.map((line) => (
-                <g key={line.id}>
-                  <path
-                    d={createSvgLinePath(line.points)}
-                    fill="none"
-                    stroke={line.color}
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </g>
-              ))}
-
-              {wealthChart.breakEven && (
-                <g>
-                  <line
-                    x1={wealthChart.breakEven.x}
-                    y1={wealthChart.margin.top}
-                    x2={wealthChart.breakEven.x}
-                    y2={wealthChart.chartHeight - wealthChart.margin.bottom}
-                    className={styles.chartBreakEvenLine}
-                  />
-                  <text
-                    x={wealthChart.breakEven.x + 5}
-                    y={wealthChart.margin.top + 14}
-                    className={styles.chartBreakEvenLabel}
-                  >
-                    Break-Even: Jahr {wealthChart.breakEven.year}
-                  </text>
-                </g>
-              )}
-            </svg>
-          </div>
-          <div className={styles.chartLegend}>
-            {wealthChart.lines.map((line) => (
-              <div key={`legend-${line.id}`} className={styles.chartLegendItem}>
-                <span
-                  className={styles.chartLegendSwatch}
-                  style={{ backgroundColor: line.color }}
-                  aria-hidden="true"
-                />
-                <span>{line.label}</span>
-              </div>
-            ))}
-          </div>
-          {wealthChart.breakEven ? (
-            <p className={styles.breakEvenBadge}>
-              ✓ Break-Even erreicht in Jahr {wealthChart.breakEven.year} – ab diesem Jahr erreicht oder übersteigt das Gesamtvermögen (Stiftung) das Vergleichsvermögen (Privatvermietung).
-            </p>
-          ) : (
-            <p className={styles.breakEvenMissing}>
-              Kein Break-Even im Projektionszeitraum erreicht.
-            </p>
-          )}
-        </section>
+        <WealthChartPanel wealthChart={wealthChart} />
 
         <section className={styles.panel}>
           <h2>Jahresübersicht</h2>
@@ -3007,24 +2809,11 @@ export default function Home() {
           </p>
         </section>
       </main>
-      <footer className={`${styles.stickyFooter} ${styles.noPrint}`}>
-        <div className={styles.stickyFooterItem}>
-          <span className={styles.stickyFooterLabel}>Break-Even:</span>
-          {wealthChart.breakEven ? (
-            <span className={`${styles.stickyFooterValue} ${styles.stickyFooterPositive}`}>Jahr {wealthChart.breakEven.year}</span>
-          ) : (
-            <span className={styles.stickyFooterValue}>nicht erreicht</span>
-          )}
-        </div>
-        <div className={styles.stickyFooterItem}>
-          <span className={styles.stickyFooterLabel}>
-            Vermögensunterschied Jahr {result.input.projectionYears}:
-          </span>
-          <span className={`${styles.stickyFooterValue} ${wealthDiff >= 0 ? styles.stickyFooterPositive : styles.stickyFooterNegative}`}>
-            {wealthDiff >= 0 ? "+" : ""}{formatCurrency(wealthDiff)}
-          </span>
-        </div>
-      </footer>
+      <StickyFooter
+        breakEven={wealthChart.breakEven}
+        projectionYears={result.input.projectionYears}
+        wealthDiff={wealthDiff}
+      />
     </>
   );
 }

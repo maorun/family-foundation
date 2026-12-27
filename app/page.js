@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./page.module.css";
 
 import {
@@ -38,6 +38,11 @@ import {
   validateMaintenanceEvents,
   validatePersonalTaxSteps,
 } from "./lib/projection";
+import {
+  exportScenariosToJson,
+  normalizeConfig,
+  parseImportedScenariosJson,
+} from "./lib/scenarios";
 
 // Keep v1 key for backward compatibility with previously persisted browser state.
 // v1 stored the raw form state object without version/scenario metadata.
@@ -62,37 +67,6 @@ const FIELD_HELP_TEXT_BY_ID = {
   inflationRate:
     "Jährliche Anpassungsrate für Mieteinnahmen und Verwaltungskosten (0 = keine Anpassung, 2 = 2 % p.a. Anstieg ab Jahr 2).",
 };
-
-function normalizeConfig(rawConfig = {}) {
-  const personalTaxSteps = Array.isArray(rawConfig.personalTaxSteps)
-    ? rawConfig.personalTaxSteps
-    : DEFAULT_PERSONAL_TAX_STEPS;
-  const maintenanceEvents = Array.isArray(rawConfig.maintenanceEvents)
-    ? rawConfig.maintenanceEvents.map((evt) =>
-        evt.type === "afa" ? { ...evt, type: "spread", spreadYears: "5" } : evt,
-      )
-    : [];
-
-  return {
-    formValues: { ...DEFAULT_FORM_VALUES, ...(rawConfig.formValues ?? {}) },
-    relationshipId: rawConfig.relationshipId ?? DEFAULT_RELATIONSHIP_ID,
-    surplusToRepayment: rawConfig.surplusToRepayment ?? false,
-    comparePaysRealEstateTax: rawConfig.comparePaysRealEstateTax ?? false,
-    bundesland: rawConfig.bundesland ?? null,
-    personalTaxSteps,
-    selectedOverviewYear: rawConfig.selectedOverviewYear ?? "all",
-    includeRealEstate: rawConfig.includeRealEstate ?? false,
-    includeDistributions: rawConfig.includeDistributions ?? false,
-    compareType: rawConfig.compareType ?? "rental",
-    bulletLoan: rawConfig.bulletLoan ?? false,
-    bulletLoanShowReturn: rawConfig.bulletLoanShowReturn ?? false,
-    bulletLoanReinvest: rawConfig.bulletLoanReinvest ?? false,
-    lenderIsTenant: rawConfig.lenderIsTenant ?? false,
-    tenantRentFromExternalFunds: rawConfig.tenantRentFromExternalFunds ?? false,
-    founderPaysSetupCost: rawConfig.founderPaysSetupCost ?? false,
-    maintenanceEvents,
-  };
-}
 
 function calculateResultFromConfig(config) {
   const normalized = normalizeConfig(config);
@@ -246,6 +220,8 @@ export default function Home() {
     const total = bv + lv;
     return total > 0 ? Math.round((bv / total) * 100) : 50;
   });
+  const scenarioFileInputRef = useRef(null);
+  const [scenarioImportNotice, setScenarioImportNotice] = useState(null);
 
   // Sync slider UI state when formValues change externally (e.g. scenario loading)
   useEffect(() => {
@@ -1426,6 +1402,78 @@ export default function Home() {
     });
   }
 
+  function handleExportScenariosJson() {
+    const json = exportScenariosToJson(scenarios, toScenarioConfig(state));
+    const blob = new Blob([json], { type: "application/json;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "familienstiftung-szenarien.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setScenarioImportNotice({
+      type: "success",
+      text: "Szenarien als JSON exportiert.",
+    });
+  }
+
+  async function handleImportScenariosJson(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const parsed = parseImportedScenariosJson(text);
+      if (parsed.error) {
+        setScenarioImportNotice({ type: "error", text: parsed.error });
+        return;
+      }
+
+      setState((currentState) => {
+        const mergedByName = new Map(
+          currentState.scenarios.map((scenario) => [scenario.name, scenario]),
+        );
+        for (const importedScenario of parsed.scenarios) {
+          mergedByName.set(importedScenario.name, importedScenario);
+        }
+        const nextScenarios = [...mergedByName.values()].sort((a, b) =>
+          a.name.localeCompare(b.name, "de"),
+        );
+
+        if (parsed.scenarios.length === 0 && parsed.current) {
+          return {
+            ...currentState,
+            ...parsed.current,
+            activeScenarioName: "",
+            result: calculateResultFromConfig(parsed.current),
+          };
+        }
+
+        return {
+          ...currentState,
+          scenarios: nextScenarios,
+        };
+      });
+
+      const importedCount = parsed.scenarios.length;
+      setScenarioImportNotice({
+        type: "success",
+        text:
+          importedCount > 0
+            ? `${importedCount} Szenario${importedCount === 1 ? "" : "en"} erfolgreich importiert.`
+            : "Aktuelle Konfiguration erfolgreich importiert.",
+      });
+    } catch {
+      setScenarioImportNotice({
+        type: "error",
+        text: "Die JSON-Datei konnte nicht gelesen werden.",
+      });
+    }
+  }
+
   function handlePrint() {
     window.print();
   }
@@ -1813,7 +1861,39 @@ export default function Home() {
               <button type="button" onClick={handleSaveScenario} className={styles.taxStepAddButton}>
                 Szenario speichern
               </button>
+              <button
+                type="button"
+                onClick={handleExportScenariosJson}
+                className={styles.taxStepAddButton}
+              >
+                Export (JSON)
+              </button>
+              <button
+                type="button"
+                onClick={() => scenarioFileInputRef.current?.click()}
+                className={styles.taxStepAddButton}
+              >
+                Import (JSON)
+              </button>
+              <input
+                ref={scenarioFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportScenariosJson}
+                style={{ display: "none" }}
+                aria-label="Szenarien als JSON importieren"
+              />
             </div>
+            {scenarioImportNotice && (
+              <p
+                className={
+                  scenarioImportNotice.type === "error" ? styles.errorText : styles.hint
+                }
+                role="status"
+              >
+                {scenarioImportNotice.text}
+              </p>
+            )}
             {scenarios.length > 0 && (
               <div className={styles.scenarioList}>
                 {scenarios.map((scenario) => (

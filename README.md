@@ -11,7 +11,7 @@ Ein deutschsprachiger Rechner zur modellhaften Vermögens- und Ergebnisplanung f
 - Optional: Immobilie mit getrennten Gebäude- und Grundstückswerten, Grunderwerbsteuer nach Bundesland, Mieteinnahmen, AfA und Instandhaltung
 - Optional: Ausschüttungen an Destinatäre und ein KfW-Darlehen im Vergleichsszenario zur Selbstnutzung
 - Vergleich von Stiftung und privaten Szenarien (ETF-Anlage, Vermietung oder Selbstnutzung), Vermögensverlauf, Jahresübersicht und Sensitivitätsanalyse
-- Szenarien speichern und Vermögensverlauf als CSV exportieren
+- Szenarien speichern, als JSON ex- und importieren sowie Vermögensverlauf als CSV exportieren
 
 Die Eingaben umfassen unter anderem Renditen, Steuersätze, Betrachtungszeitraum, persönliche Besteuerung von Darlehenszinsen und den Umgang mit Überschüssen. Optionale Bereiche lassen sich in der Eingabemaske aktivieren.
 

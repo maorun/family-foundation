@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Component and UI integration tests with Testing Library
-
-- **Rank:** Maintenance model. Total 26/40 (reach 7, safety 9, speed 5, unblocks 5). Effort M. Estimate.
-- **Area:** testing, ui, tech-debt.
-- **Code:** `package.json`, new `vitest.config.mjs`, new `app/page.test.js`.
-- **Problem:** Only `app/lib/projection.test.js` has automated tests. Form interactions, conditional fields, `localStorage` migration, and CSV export in `app/page.js` have no test coverage.
-- **Goal:** Add `@testing-library/react` and `jsdom` to `devDependencies` and write integration tests for form inputs, real-estate toggle, and scenario storage.
-- **Acceptance test:** `npm run test` runs both domain unit tests and UI integration tests and passes.
-
 ## Priority 3
 
 ### Property value appreciation rate in real-estate mode

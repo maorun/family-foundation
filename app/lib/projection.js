@@ -10,7 +10,12 @@ import {
   KST_COMBINED_RATE,
   getEffectiveFormValues,
 } from "./constants";
-import { applyEtfYear, computeEtfSaleTaxData, computePartialEtfSale } from "./etf";
+import {
+  applyEtfYear,
+  computeEtfSaleTaxData,
+  computePartialEtfSale,
+  computePartialEtfSaleWithLoss,
+} from "./etf";
 import {
   calculateGiftTaxByBrackets,
   getPersonalTaxRateForYear,
@@ -81,6 +86,7 @@ export function calculateProjection(input) {
   let personEtfBalance = 0;
   let personEtfContributions = 0;
   let personEtfTaxedGains = 0;
+  let personEtfLossCarryforward = 0;
 
   // Erbersatzsteuer-Tracking (§ 1 Abs. 1 Nr. 4 ErbStG)
   let erbsRemainingLiability = 0;
@@ -102,6 +108,7 @@ export function calculateProjection(input) {
   let compareEtfBalance = 0;
   let compareEtfContributions = 0;
   let compareEtfTaxedGains = 0;
+  let compareEtfLossCarryforward = 0;
   let privateRemainingDepreciableBuilding = privateDepreciableBuildingBase;
   // Tracks the total depreciable base for the private comparison including AfA-qualifying maintenance
   let privateEffectiveDepreciableBase = privateDepreciableBuildingBase;
@@ -112,6 +119,7 @@ export function calculateProjection(input) {
   let etfOnlyEtfBalance = 0;
   let etfOnlyEtfContributions = 0;
   let etfOnlyEtfTaxedGains = 0;
+  let etfOnlyEtfLossCarryforward = 0;
 
   // Vergleichsszenario: Selbstnutzung – Person kauft Immobilie selbst und nutzt sie
   // Kein Darlehen an Stiftung, keine AfA (da Eigennutzung), keine Mieteinnahmen.
@@ -126,6 +134,7 @@ export function calculateProjection(input) {
   let selfUseEtfBalance = 0;
   let selfUseEtfContributions = 0;
   let selfUseEtfTaxedGains = 0;
+  let selfUseEtfLossCarryforward = 0;
   let selfUseRemainingKfwLoan = selfUseKfwLoanAmount;
 
   const buildingBookValue0 = deferredPurchase ? 0 : depreciableBuildingBase + landBookBase;
@@ -659,11 +668,13 @@ export function calculateProjection(input) {
       taxRate: input.privateEtfTaxRate,
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: personEtfSaverAllowance,
+      lossCarryforward: personEtfLossCarryforward,
     });
     personCash = personEtf.cashAfterInvestment;
     personEtfBalance = personEtf.etfBalanceAfterTax;
     personEtfContributions = personEtf.etfContributionsAfterInvestment;
     personEtfTaxedGains = personEtf.etfTaxedGainsAfterYear;
+    personEtfLossCarryforward = personEtf.etfLossCarryforwardAfterYear;
 
     const compareEtf = applyEtfYear({
       cash: privateCash,
@@ -676,11 +687,13 @@ export function calculateProjection(input) {
       taxRate: input.privateEtfTaxRate,
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: input.saverAllowance,
+      lossCarryforward: compareEtfLossCarryforward,
     });
     privateCash = compareEtf.cashAfterInvestment;
     compareEtfBalance = compareEtf.etfBalanceAfterTax;
     compareEtfContributions = compareEtf.etfContributionsAfterInvestment;
     compareEtfTaxedGains = compareEtf.etfTaxedGainsAfterYear;
+    compareEtfLossCarryforward = compareEtf.etfLossCarryforwardAfterYear;
 
     const etfOnlyEtf = applyEtfYear({
       cash: etfOnlyCash,
@@ -693,11 +706,13 @@ export function calculateProjection(input) {
       taxRate: input.privateEtfTaxRate,
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: input.saverAllowance,
+      lossCarryforward: etfOnlyEtfLossCarryforward,
     });
     etfOnlyCash = etfOnlyEtf.cashAfterInvestment;
     etfOnlyEtfBalance = etfOnlyEtf.etfBalanceAfterTax;
     etfOnlyEtfContributions = etfOnlyEtf.etfContributionsAfterInvestment;
     etfOnlyEtfTaxedGains = etfOnlyEtf.etfTaxedGainsAfterYear;
+    etfOnlyEtfLossCarryforward = etfOnlyEtf.etfLossCarryforwardAfterYear;
 
     // Selbstnutzung: Instandhaltungsereignisse (kein Steuerabzug, da Eigennutzung)
     let selfUseMaintCashOut = 0;
@@ -726,13 +741,14 @@ export function calculateProjection(input) {
     // Instandhaltung aus ETF finanzieren, wenn Kasse nicht ausreicht
     if (selfUseMaintCashOut > 0 && selfUseMaintCashOut > selfUseCash && selfUseEtfBalance > 0) {
       const selfUseMaintShortfall = selfUseMaintCashOut - selfUseCash;
-      const selfUseMaintSale = computePartialEtfSale(
+      const selfUseMaintSale = computePartialEtfSaleWithLoss(
         selfUseMaintShortfall,
         selfUseEtfBalance,
         selfUseEtfContributions,
         selfUseEtfTaxedGains,
         input.privateEtfTaxRate,
         input.privateEtfPartialExemptionRate,
+        selfUseEtfLossCarryforward,
       );
       selfUseMaintEtfSaleGross = selfUseMaintSale.grossSale;
       selfUseMaintEtfSaleTax = selfUseMaintSale.saleTax;
@@ -741,6 +757,10 @@ export function calculateProjection(input) {
       selfUseEtfBalance -= selfUseMaintSale.grossSale;
       selfUseEtfContributions *= 1 - selfUseMaintSale.fraction;
       selfUseEtfTaxedGains *= 1 - selfUseMaintSale.fraction;
+      selfUseEtfLossCarryforward =
+        selfUseEtfLossCarryforward -
+        selfUseMaintSale.usedLossCarryforward +
+        selfUseMaintSale.realizedLoss;
     }
 
     selfUseCash -= selfUseMaintCashOut;
@@ -757,11 +777,13 @@ export function calculateProjection(input) {
       taxRate: input.privateEtfTaxRate,
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: input.saverAllowance,
+      lossCarryforward: selfUseEtfLossCarryforward,
     });
     selfUseCash = selfUseEtf.cashAfterInvestment;
     selfUseEtfBalance = selfUseEtf.etfBalanceAfterTax;
     selfUseEtfContributions = selfUseEtf.etfContributionsAfterInvestment;
     selfUseEtfTaxedGains = selfUseEtf.etfTaxedGainsAfterYear;
+    selfUseEtfLossCarryforward = selfUseEtf.etfLossCarryforwardAfterYear;
 
     rows.push({
       year,

@@ -6,16 +6,75 @@ export function computeEtfSaleTaxData(
   taxedGainsAfterYear,
   taxRate,
   partialExemptionRate,
+  lossCarryforward = 0,
 ) {
   const taxableRatio = Math.max(0, 1 - partialExemptionRate);
-  const taxableSaleGain = Math.max(
+  const rawTaxableSaleGain = Math.max(
     0,
     (balanceAfterTax - contributionsAfterInvestment) * taxableRatio - taxedGainsAfterYear,
   );
+  const taxableSaleGain = Math.max(0, rawTaxableSaleGain - Math.max(0, lossCarryforward));
   const saleTax = taxableSaleGain * taxRate;
   const etfLiquidationValue = balanceAfterTax - saleTax;
 
   return { taxableSaleGain, saleTax, etfLiquidationValue };
+}
+
+export function computePartialEtfSaleWithLoss(
+  neededNetProceeds,
+  etfBalance,
+  etfContributions,
+  etfTaxedGains,
+  taxRate,
+  partialExemptionRate,
+  lossCarryforward = 0,
+) {
+  if (etfBalance <= 0 || neededNetProceeds <= 0) {
+    return {
+      fraction: 0,
+      grossSale: 0,
+      saleTax: 0,
+      netProceeds: 0,
+      realizedLoss: 0,
+      usedLossCarryforward: 0,
+    };
+  }
+
+  const taxableRatio = Math.max(0, 1 - partialExemptionRate);
+  const taxableGainBase = Math.max(
+    0,
+    (etfBalance - etfContributions) * taxableRatio - etfTaxedGains,
+  );
+  const effectiveTaxableGainBase = Math.max(0, taxableGainBase - Math.max(0, lossCarryforward));
+  const fullLiquidationValue = etfBalance - effectiveTaxableGainBase * taxRate;
+
+  if (fullLiquidationValue <= 0) {
+    return {
+      fraction: 1,
+      grossSale: etfBalance,
+      saleTax: 0,
+      netProceeds: 0,
+      realizedLoss: Math.max(0, (etfContributions - etfBalance) * taxableRatio),
+      usedLossCarryforward: 0,
+    };
+  }
+
+  const fraction = Math.min(1, neededNetProceeds / fullLiquidationValue);
+  const grossSale = fraction * etfBalance;
+  const fractionalGain = fraction * taxableGainBase;
+  const usedLossCarryforward = Math.min(Math.max(0, lossCarryforward), fractionalGain);
+  const saleTax = (fractionalGain - usedLossCarryforward) * taxRate;
+  const netProceeds = grossSale - saleTax;
+  const realizedLoss = fraction * Math.max(0, (etfContributions - etfBalance) * taxableRatio);
+
+  return {
+    fraction,
+    grossSale,
+    saleTax,
+    netProceeds,
+    realizedLoss,
+    usedLossCarryforward,
+  };
 }
 
 export function computePartialEtfSale(
@@ -25,27 +84,17 @@ export function computePartialEtfSale(
   etfTaxedGains,
   taxRate,
   partialExemptionRate,
+  lossCarryforward = 0,
 ) {
-  if (etfBalance <= 0 || neededNetProceeds <= 0) {
-    return { fraction: 0, grossSale: 0, saleTax: 0, netProceeds: 0 };
-  }
-
-  const taxableRatio = Math.max(0, 1 - partialExemptionRate);
-  const taxableGainBase = Math.max(
-    0,
-    (etfBalance - etfContributions) * taxableRatio - etfTaxedGains,
+  const { fraction, grossSale, saleTax, netProceeds } = computePartialEtfSaleWithLoss(
+    neededNetProceeds,
+    etfBalance,
+    etfContributions,
+    etfTaxedGains,
+    taxRate,
+    partialExemptionRate,
+    lossCarryforward,
   );
-  const fullLiquidationValue = etfBalance - taxableGainBase * taxRate;
-
-  if (fullLiquidationValue <= 0) {
-    return { fraction: 1, grossSale: etfBalance, saleTax: 0, netProceeds: 0 };
-  }
-
-  const fraction = Math.min(1, neededNetProceeds / fullLiquidationValue);
-  const grossSale = fraction * etfBalance;
-  const saleTax = fraction * taxableGainBase * taxRate;
-  const netProceeds = grossSale - saleTax;
-
   return { fraction, grossSale, saleTax, netProceeds };
 }
 
@@ -60,6 +109,7 @@ export function applyEtfYear({
   taxRate,
   partialExemptionRate,
   saverAllowance = 0,
+  lossCarryforward = 0,
 }) {
   const taxableRatio = Math.max(0, 1 - partialExemptionRate);
   const netReturnRate = Math.max(0, returnRate - costRatio);
@@ -67,18 +117,20 @@ export function applyEtfYear({
   let currentEtfBalance = etfBalance;
   let currentEtfContributions = etfContributions;
   let currentEtfTaxedGains = etfTaxedGains;
+  let currentLossCarryforward = Math.max(0, lossCarryforward);
   let etfDeficitSaleGross = 0;
   let etfDeficitSaleTax = 0;
   let etfDeficitSaleNet = 0;
 
   if (currentCash < 0 && currentEtfBalance > 0) {
-    const deficitSale = computePartialEtfSale(
+    const deficitSale = computePartialEtfSaleWithLoss(
       -currentCash,
       currentEtfBalance,
       currentEtfContributions,
       currentEtfTaxedGains,
       taxRate,
       partialExemptionRate,
+      currentLossCarryforward,
     );
     etfDeficitSaleGross = deficitSale.grossSale;
     etfDeficitSaleTax = deficitSale.saleTax;
@@ -87,6 +139,8 @@ export function applyEtfYear({
     currentEtfBalance -= etfDeficitSaleGross;
     currentEtfContributions *= 1 - deficitSale.fraction;
     currentEtfTaxedGains *= 1 - deficitSale.fraction;
+    currentLossCarryforward =
+      currentLossCarryforward - deficitSale.usedLossCarryforward + deficitSale.realizedLoss;
   }
 
   const etfCashInvestment = Math.max(0, currentCash);
@@ -99,7 +153,12 @@ export function applyEtfYear({
   const baseYieldForVorab = etfBalance * basisInterestRate * ETF_VORABPAUSCHALE_BASIS_FACTOR;
   const vorabGainBeforePartialExemption = Math.max(0, Math.min(grossEtfReturn, baseYieldForVorab));
   const taxableVorabGainBeforeAllowance = vorabGainBeforePartialExemption * taxableRatio;
-  const taxableVorabGain = Math.max(0, taxableVorabGainBeforeAllowance - saverAllowance);
+  const vorabLossUsed = Math.min(currentLossCarryforward, taxableVorabGainBeforeAllowance);
+  currentLossCarryforward -= vorabLossUsed;
+  const taxableVorabGain = Math.max(
+    0,
+    taxableVorabGainBeforeAllowance - vorabLossUsed - saverAllowance,
+  );
   const vorabTax = taxableVorabGain * taxRate;
   const etfBalanceAfterTax = etfBalanceAfterInvestment + grossEtfReturn - vorabTax;
   const etfTaxedGainsAfterYear = currentEtfTaxedGains + taxableVorabGain;
@@ -109,6 +168,7 @@ export function applyEtfYear({
     etfTaxedGainsAfterYear,
     taxRate,
     partialExemptionRate,
+    currentLossCarryforward,
   );
 
   return {
@@ -116,6 +176,7 @@ export function applyEtfYear({
     etfBalanceAfterTax,
     etfContributionsAfterInvestment,
     etfTaxedGainsAfterYear,
+    etfLossCarryforwardAfterYear: currentLossCarryforward,
     etfInvestment: etfCashInvestment,
     etfDeficitSaleGross,
     etfDeficitSaleTax,

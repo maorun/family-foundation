@@ -815,3 +815,100 @@ describe("parseQueryParams", () => {
   });
 });
 
+describe("loss carryforward", () => {
+  it("foundation KSt loss in year 1 reduces KSt in year 2", () => {
+    const baseInput = createProjectionInput(
+      validateFormValues(
+        getEffectiveFormValues(
+          {
+            ...DEFAULT_FORM_VALUES,
+            initialCapital: "400000",
+            foundationSetupCost: "0",
+            annualAdminCost: "0",
+            loanAmount: "300000",
+            loanInterestRate: "3",
+            loanRepaymentRate: "2",
+            buildingValue: "200000",
+            landValue: "200000",
+            realEstateTaxRate: "5",
+            monthlyRent: "2000",
+            depreciationRate: "2",
+            etfReturnRate: "0",
+            etfBasisInterestRate: "0",
+            projectionYears: "2",
+          },
+          true,
+        ),
+      ).input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      [{ fromYear: 1, rate: 0.42 }],
+      true,
+      false,
+      false,
+      false,
+      [{ year: 1, amount: 20000, type: "full", spreadYears: 1 }],
+    );
+
+    const noLossInput = { ...baseInput, maintenanceEvents: [] };
+    const withLossResult = calculateProjection(baseInput);
+    const noLossResult = calculateProjection(noLossInput);
+
+    const year1WithLoss = withLossResult.rows.find((r) => r.year === 1);
+    const year2WithLoss = withLossResult.rows.find((r) => r.year === 2);
+    const year2NoLoss = noLossResult.rows.find((r) => r.year === 2);
+
+    expect(year1WithLoss.guvResult).toBeLessThan(0);
+    expect(year1WithLoss.guvKstAmount).toBe(0);
+    expect(year1WithLoss.guvLossCarryforward).toBeGreaterThan(0);
+    expect(year2WithLoss.guvKstAmount).toBeLessThan(year2NoLoss.guvKstAmount);
+  });
+
+  it("tracks and applies private ETF loss carryforward across applyEtfYear calls", () => {
+    // Deficit sale when ETF balance (80,000) is below contributions (100,000) realizes a loss
+    const lossYear = applyEtfYear({
+      cash: -20000,
+      etfBalance: 80000,
+      etfContributions: 100000,
+      etfTaxedGains: 0,
+      returnRate: 0,
+      basisInterestRate: 0,
+      taxRate: 0.26375,
+      partialExemptionRate: 0.3,
+      saverAllowance: 0,
+      lossCarryforward: 0,
+    });
+
+    expect(lossYear.etfLossCarryforwardAfterYear).toBeGreaterThan(0);
+
+    // Subsequent profitable year offsets Vorabpauschale and sale gain using the carryforward
+    const gainYearWithCarryforward = applyEtfYear({
+      cash: 0,
+      etfBalance: 100000,
+      etfContributions: 100000,
+      etfTaxedGains: 0,
+      returnRate: 0.05,
+      basisInterestRate: 0.03,
+      taxRate: 0.26375,
+      partialExemptionRate: 0.3,
+      saverAllowance: 0,
+      lossCarryforward: lossYear.etfLossCarryforwardAfterYear,
+    });
+
+    const gainYearWithoutCarryforward = applyEtfYear({
+      cash: 0,
+      etfBalance: 100000,
+      etfContributions: 100000,
+      etfTaxedGains: 0,
+      returnRate: 0.05,
+      basisInterestRate: 0.03,
+      taxRate: 0.26375,
+      partialExemptionRate: 0.3,
+      saverAllowance: 0,
+      lossCarryforward: 0,
+    });
+
+    expect(gainYearWithCarryforward.vorabTax).toBeLessThan(gainYearWithoutCarryforward.vorabTax);
+    expect(gainYearWithCarryforward.saleTax).toBeLessThan(gainYearWithoutCarryforward.saleTax);
+  });
+});

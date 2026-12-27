@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### JSON import and export for scenarios
-
-- **Rank:** Feature model. Total 29/40 (use 9, tax 2, harmony 9, safety 9). Effort S. Estimate.
-- **Area:** feature, export, scenarios.
-- **Code:** `app/page.js` (`normalizeConfig`, `toScenarioConfig`, `STORAGE_KEY_V2`), `app/lib/projection.js`.
-- **Problem:** Users can save scenarios only in browser `localStorage`. Clearing browser data or switching devices removes all saved configurations.
-- **Goal:** Add JSON export and import buttons in the scenario manager. Validate imported payloads with `normalizeConfig` and `validateFormValues` before saving.
-- **Acceptance test:** A unit test checks that an exported scenario JSON round-trips through `normalizeConfig` and that malformed JSON shows an error without corrupting saved scenarios.
-
 ### Split `app/page.js` into feature components
 
 - **Rank:** Maintenance model. Total 29/40 (reach 8, safety 6, speed 7, unblocks 8). Effort L. Estimate.

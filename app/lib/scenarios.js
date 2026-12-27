@@ -1,0 +1,158 @@
+import {
+  DEFAULT_FORM_VALUES,
+  DEFAULT_PERSONAL_TAX_STEPS,
+  DEFAULT_RELATIONSHIP_ID,
+  getEffectiveFormValues,
+} from "./constants";
+import {
+  validateFormValues,
+  validateMaintenanceEvents,
+  validatePersonalTaxSteps,
+} from "./validation";
+
+export function normalizeConfig(rawConfig = {}) {
+  const safeConfig = rawConfig && typeof rawConfig === "object" ? rawConfig : {};
+  const personalTaxSteps = Array.isArray(safeConfig.personalTaxSteps)
+    ? safeConfig.personalTaxSteps
+    : DEFAULT_PERSONAL_TAX_STEPS;
+  const maintenanceEvents = Array.isArray(safeConfig.maintenanceEvents)
+    ? safeConfig.maintenanceEvents.map((evt) =>
+        evt?.type === "afa" ? { ...evt, type: "spread", spreadYears: "5" } : evt,
+      )
+    : [];
+
+  return {
+    formValues: {
+      ...DEFAULT_FORM_VALUES,
+      ...(safeConfig.formValues && typeof safeConfig.formValues === "object"
+        ? safeConfig.formValues
+        : {}),
+    },
+    relationshipId: safeConfig.relationshipId ?? DEFAULT_RELATIONSHIP_ID,
+    surplusToRepayment: Boolean(safeConfig.surplusToRepayment ?? false),
+    comparePaysRealEstateTax: Boolean(safeConfig.comparePaysRealEstateTax ?? false),
+    bundesland: safeConfig.bundesland ?? null,
+    personalTaxSteps,
+    selectedOverviewYear: safeConfig.selectedOverviewYear ?? "all",
+    includeRealEstate: Boolean(safeConfig.includeRealEstate ?? false),
+    includeDistributions: Boolean(safeConfig.includeDistributions ?? false),
+    compareType: safeConfig.compareType ?? "rental",
+    bulletLoan: Boolean(safeConfig.bulletLoan ?? false),
+    bulletLoanShowReturn: Boolean(safeConfig.bulletLoanShowReturn ?? false),
+    bulletLoanReinvest: Boolean(safeConfig.bulletLoanReinvest ?? false),
+    lenderIsTenant: Boolean(safeConfig.lenderIsTenant ?? false),
+    tenantRentFromExternalFunds: Boolean(safeConfig.tenantRentFromExternalFunds ?? false),
+    founderPaysSetupCost: Boolean(safeConfig.founderPaysSetupCost ?? false),
+    maintenanceEvents,
+  };
+}
+
+function validateNormalizedConfig(config) {
+  const formValidation = validateFormValues(
+    getEffectiveFormValues(
+      config.formValues,
+      config.includeRealEstate,
+      config.includeDistributions,
+    ),
+    config.bulletLoan,
+  );
+  if (!formValidation.input) {
+    return `Ungültige Formularwerte (${formValidation.invalidIds.join(", ")})`;
+  }
+
+  const taxValidation = validatePersonalTaxSteps(config.personalTaxSteps);
+  if (!taxValidation.parsedSteps) {
+    return "Ungültige Einkommensteuer-Stufen";
+  }
+
+  const maintenanceValidation = validateMaintenanceEvents(config.maintenanceEvents);
+  if (maintenanceValidation.invalidIndices.length > 0) {
+    return "Ungültige Instandhaltungsereignisse";
+  }
+
+  return null;
+}
+
+export function exportScenariosToJson(scenarios, currentConfig) {
+  const payload = {
+    version: 2,
+    current: normalizeConfig(currentConfig),
+    scenarios: (Array.isArray(scenarios) ? scenarios : []).map((scenario) => ({
+      name: String(scenario.name).trim(),
+      config: normalizeConfig(scenario.config),
+    })),
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseImportedScenariosJson(jsonText) {
+  if (typeof jsonText !== "string" || jsonText.trim() === "") {
+    return { error: "Die JSON-Datei ist leer.", scenarios: null, current: null };
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    return { error: "Ungültiges JSON-Format.", scenarios: null, current: null };
+  }
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {
+      error: "Die JSON-Datei muss ein Konfigurationsobjekt enthalten.",
+      scenarios: null,
+      current: null,
+    };
+  }
+
+  const rawScenarios = Array.isArray(parsed.scenarios)
+    ? parsed.scenarios
+    : typeof parsed.name === "string" && parsed.config && typeof parsed.config === "object"
+      ? [{ name: parsed.name, config: parsed.config }]
+      : [];
+
+  const scenarios = [];
+  for (const entry of rawScenarios) {
+    if (!entry || typeof entry.name !== "string" || entry.name.trim() === "") {
+      return {
+        error: "Jedes Szenario benötigt einen gültigen Namen.",
+        scenarios: null,
+        current: null,
+      };
+    }
+    const normalized = normalizeConfig(entry.config);
+    const validationError = validateNormalizedConfig(normalized);
+    if (validationError) {
+      return {
+        error: `Szenario "${entry.name.trim()}": ${validationError}.`,
+        scenarios: null,
+        current: null,
+      };
+    }
+    scenarios.push({ name: entry.name.trim(), config: normalized });
+  }
+
+  let current = null;
+  if (parsed.current && typeof parsed.current === "object") {
+    const normalizedCurrent = normalizeConfig(parsed.current);
+    const currentError = validateNormalizedConfig(normalizedCurrent);
+    if (currentError) {
+      return {
+        error: `Aktuelle Konfiguration: ${currentError}.`,
+        scenarios: null,
+        current: null,
+      };
+    }
+    current = normalizedCurrent;
+  }
+
+  if (scenarios.length === 0 && !current) {
+    return {
+      error: "Keine gültigen Szenarien in der JSON-Datei gefunden.",
+      scenarios: null,
+      current: null,
+    };
+  }
+
+  return { error: null, scenarios, current };
+}

@@ -1,8 +1,4 @@
-import {
-  FIELD_DEFINITIONS,
-  FOUNDATION_ETF_PARTIAL_EXEMPTION_RATE,
-  PRIVATE_ETF_PARTIAL_EXEMPTION_RATE,
-} from "./constants";
+import { FIELD_DEFINITIONS } from "./constants";
 
 export function parseNumber(value) {
   if (value.trim() === "") {
@@ -64,9 +60,9 @@ export function validateFormValues(formValues, bulletLoan = false) {
       etfCostRatio: parsedValues.etfCostRatio / 100,
       etfBasisInterestRate: parsedValues.etfBasisInterestRate / 100,
       foundationEtfTaxRate: parsedValues.foundationEtfTaxRate / 100,
-      foundationEtfPartialExemptionRate: FOUNDATION_ETF_PARTIAL_EXEMPTION_RATE,
+      foundationEtfPartialExemptionRate: parsedValues.foundationEtfPartialExemption / 100,
       privateEtfTaxRate: parsedValues.privateEtfTaxRate / 100,
-      privateEtfPartialExemptionRate: PRIVATE_ETF_PARTIAL_EXEMPTION_RATE,
+      privateEtfPartialExemptionRate: parsedValues.privateEtfPartialExemption / 100,
       saverAllowance: parsedValues.saverAllowance,
       projectionYears: parsedValues.projectionYears,
       annualDistribution: parsedValues.annualDistribution,

@@ -131,12 +131,28 @@ export const FIELD_DEFINITIONS = [
     defaultValue: 15,
   },
   {
+    id: "foundationEtfPartialExemption",
+    label: "ETF-Teilfreistellung Stiftung (§ 20 InvStG) (%)",
+    min: 0,
+    max: 100,
+    step: "1",
+    defaultValue: 80,
+  },
+  {
     id: "privateEtfTaxRate",
     label: "ETF-Steuersatz Privat/Vergleich (%)",
     min: 0,
     max: 100,
     step: "0.1",
     defaultValue: 26.375,
+  },
+  {
+    id: "privateEtfPartialExemption",
+    label: "ETF-Teilfreistellung Privat/Vergleich (§ 20 InvStG) (%)",
+    min: 0,
+    max: 100,
+    step: "1",
+    defaultValue: 30,
   },
   {
     id: "saverAllowance",

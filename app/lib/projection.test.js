@@ -8,6 +8,7 @@ import {
   applyEtfYear,
   calculateGiftTaxByBrackets,
   calculateProjection,
+  computeEtfSaleTaxData,
   computePartialEtfSale,
   createProjectionInput,
   getEffectiveFormValues,
@@ -975,5 +976,61 @@ describe("multiple donors gift tax allowance", () => {
     const result = calculateProjection(input);
     // Each donor contributes 500,000 € minus 400,000 € allowance = 100,000 € taxable at 11 % = 11,000 €
     expect(result.giftTax).toBe(22_000);
+  });
+});
+
+describe("ETF Teilfreistellung (§ 20 InvStG)", () => {
+  it("parses foundationEtfPartialExemption and privateEtfPartialExemption in validateFormValues", () => {
+    const validated = validateFormValues(
+      getEffectiveFormValues(
+        {
+          ...DEFAULT_FORM_VALUES,
+          foundationEtfPartialExemption: "15",
+          privateEtfPartialExemption: "30",
+        },
+        false,
+      ),
+    );
+    expect(validated.invalidIds).toEqual([]);
+    expect(validated.input.foundationEtfPartialExemptionRate).toBeCloseTo(0.15, 6);
+    expect(validated.input.privateEtfPartialExemptionRate).toBeCloseTo(0.3, 6);
+  });
+
+  it("reduces taxable Vorabpauschale and realized sale gain by 30 % with 30 % Teilfreistellung", () => {
+    const noExemption = applyEtfYear({
+      cash: 0,
+      etfBalance: 100_000,
+      etfContributions: 100_000,
+      etfTaxedGains: 0,
+      returnRate: 0.08,
+      basisInterestRate: 0.03,
+      taxRate: 0.25,
+      partialExemptionRate: 0,
+      saverAllowance: 0,
+    });
+
+    const thirtyPercentExemption = applyEtfYear({
+      cash: 0,
+      etfBalance: 100_000,
+      etfContributions: 100_000,
+      etfTaxedGains: 0,
+      returnRate: 0.08,
+      basisInterestRate: 0.03,
+      taxRate: 0.25,
+      partialExemptionRate: 0.3,
+      saverAllowance: 0,
+    });
+
+    expect(thirtyPercentExemption.vorabTaxableGain).toBeCloseTo(
+      noExemption.vorabTaxableGain * 0.7,
+      6,
+    );
+
+    const saleNoExemption = computeEtfSaleTaxData(108_000, 100_000, 0, 0.25, 0);
+    const saleThirtyPercent = computeEtfSaleTaxData(108_000, 100_000, 0, 0.25, 0.3);
+    expect(saleThirtyPercent.taxableSaleGain).toBeCloseTo(
+      saleNoExemption.taxableSaleGain * 0.7,
+      6,
+    );
   });
 });

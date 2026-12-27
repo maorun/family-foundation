@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Teilfreistellung for equity ETFs (§ 20 InvStG)
-
-- **Rank:** Feature model. Total 27/40 (use 7, tax 9, harmony 6, safety 5). Effort M. Estimate.
-- **Area:** feature, tax, etf.
-- **Code:** `app/lib/projection.js` (`FIELD_DEFINITIONS`, `applyEtfYear`, `computeEtfSaleTaxData`, `calculateProjection`), `app/page.js`.
-- **Problem:** Users must manually adjust ETF tax rates to model the 30 % Teilfreistellung for private equity ETFs or the 15 % exemption for corporate foundations (§ 20 Abs. 1 InvStG).
-- **Goal:** Add explicit Teilfreistellung fields or presets (0 %, 15 %, 30 %) for foundation and private ETF investments and apply them to Vorabpauschale and realized gains.
-- **Acceptance test:** `app/lib/projection.test.js` checks that a 30 % Teilfreistellung reduces taxable Vorabpauschale and realized ETF sale gains by 30 %.
-
 ### Side-by-side scenario comparison view
 
 - **Rank:** Feature model. Total 27/40 (use 9, tax 2, harmony 8, safety 8). Effort M. Estimate.

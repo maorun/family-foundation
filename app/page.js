@@ -60,8 +60,12 @@ const FIELD_HELP_TEXT_BY_ID = {
     "Einmalige Kosten für die Stiftungsgründung, z. B. Notar, Behörden und erforderliche Kapitalbindung.",
   foundationEtfTaxRate:
     "Steuersatz auf die steuerpflichtigen ETF-Erträge der Stiftung.",
+  foundationEtfPartialExemption:
+    "Steuerfreie Teilfreistellung (§ 20 InvStG) für Stiftungs-ETFs, z. B. 80 % für Aktienfonds bei Körperschaften.",
   privateEtfTaxRate:
     "Steuersatz auf die steuerpflichtigen ETF-Erträge der Privatperson/Vergleichsrechnung.",
+  privateEtfPartialExemption:
+    "Steuerfreie Teilfreistellung (§ 20 InvStG) für private ETFs, z. B. 30 % für Aktienfonds, 15 % für Mischfonds.",
   depreciationRate:
     "Jährlicher AfA-Satz auf den abschreibungsfähigen Gebäudeanteil.",
   realEstateTaxRate: "Grunderwerbsteuer-Satz auf den Immobilienkaufpreis.",
@@ -1712,6 +1716,23 @@ export default function Home() {
                     aria-invalid={isInvalid}
                     required
                   />
+                  {(field.id === "foundationEtfPartialExemption" ||
+                    field.id === "privateEtfPartialExemption") && (
+                    <div className={styles.bundeslandButtons}>
+                      {[0, 15, 30, 80].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => handleFieldChange(field.id, String(preset))}
+                          className={`${styles.bundeslandButton} ${
+                            Number(formValues[field.id]) === preset ? styles.bundeslandButtonActive : ""
+                          }`.trim()}
+                        >
+                          {preset} %
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             };

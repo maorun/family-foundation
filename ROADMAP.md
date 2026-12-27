@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Loss carryforward for foundation KSt and private ETF losses
-
-- **Rank:** Feature model. Total 28/40 (use 7, tax 9, harmony 7, safety 5). Effort M. Estimate.
-- **Area:** feature, tax, etf.
-- **Code:** `app/lib/projection.js` (`calculateProjection`, `applyEtfYear`), `app/lib/projection.test.js`.
-- **Problem:** Negative taxable income in the foundation (for example from high maintenance events or loan interest) and realized ETF losses are clamped to zero in the same year instead of carrying forward (§ 10d EStG, § 8 Abs. 1 KStG).
-- **Goal:** Track separate loss carryforward balances for foundation corporate tax and private capital gains, and offset positive taxable income in subsequent years.
-- **Acceptance test:** `app/lib/projection.test.js` checks that a foundation loss in year 1 reduces KSt in year 2.
-
 ### Multiple donors for foundation gift tax allowance
 
 - **Rank:** Feature model. Total 28/40 (use 8, tax 9, harmony 6, safety 5). Effort M. Estimate.

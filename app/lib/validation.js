@@ -163,11 +163,13 @@ export function createProjectionInput(
   maintenanceEvents = [],
   bulletLoanReinvest = false,
   founderPaysSetupCost = false,
+  donorCount = 1,
 ) {
   return {
     ...validatedInput,
     giftTaxClass: relationship.taxClass,
     giftTaxAllowance: relationship.giftTaxAllowance,
+    donorCount,
     surplusToRepayment,
     personalTaxSteps,
     comparePaysRealEstateTax,

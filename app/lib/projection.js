@@ -41,9 +41,14 @@ export function calculateProjection(input) {
   // When the founder/lender pays the setup costs out of their own pocket, the
   // foundation does not bear them – only the person's initial cash is reduced.
   const foundationEffectiveSetupCost = founderPaysSetupCost ? 0 : foundationSetupCost;
-  const giftTaxAllowance = Math.max(0, input.giftTaxAllowance ?? 0);
-  const taxableGiftBase = Math.max(0, input.initialCapital - giftTaxAllowance);
-  const giftTax = calculateGiftTaxByBrackets(taxableGiftBase, input.giftTaxClass);
+  const donorCount = Math.max(1, Math.round(input.donorCount ?? 1));
+  const perDonorAllowance = Math.max(0, input.giftTaxAllowance ?? 0);
+  const perDonorCapital = input.initialCapital / donorCount;
+  const perDonorTaxableBase = Math.max(0, perDonorCapital - perDonorAllowance);
+  const giftTaxAllowance = perDonorAllowance * donorCount;
+  const taxableGiftBase = perDonorTaxableBase * donorCount;
+  const giftTax =
+    calculateGiftTaxByBrackets(perDonorTaxableBase, input.giftTaxClass) * donorCount;
   const realEstateTax = propertyValue * input.realEstateTaxRate;
 
   // Grunderwerbsteuer aufgeteilt auf Gebäude und Grundstück (proportional zum Kaufpreis)

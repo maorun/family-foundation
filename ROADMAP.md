@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Split `app/lib/projection.js` into domain modules
-
-- **Rank:** Maintenance model. Total 30/40 (reach 9, safety 7, speed 6, unblocks 8). Effort L. Estimate.
-- **Area:** architecture, tech-debt.
-- **Code:** `app/lib/projection.js`, new modules under `app/lib/` (`constants.js`, `tax.js`, `etf.js`, `validation.js`, `chart.js`), `app/page.js`.
-- **Problem:** `app/lib/projection.js` has 1,645 lines and mixes tax constants, input validation, ETF Vorabpauschale helpers, SVG path helpers, and `calculateProjection` in one file.
-- **Goal:** Split `app/lib/projection.js` into focused domain modules and re-export the public API from `app/lib/projection.js` so existing imports continue to work.
-- **Acceptance test:** `npm run lint`, `npm run test`, and `npm run build` pass with identical outputs from `calculateProjection`.
-
 ### JSON import and export for scenarios
 
 - **Rank:** Feature model. Total 29/40 (use 9, tax 2, harmony 9, safety 9). Effort S. Estimate.

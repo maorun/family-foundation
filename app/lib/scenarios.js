@@ -29,6 +29,7 @@ export function normalizeConfig(rawConfig = {}) {
         : {}),
     },
     relationshipId: safeConfig.relationshipId ?? DEFAULT_RELATIONSHIP_ID,
+    donorCount: safeConfig.donorCount === 2 ? 2 : 1,
     surplusToRepayment: Boolean(safeConfig.surplusToRepayment ?? false),
     comparePaysRealEstateTax: Boolean(safeConfig.comparePaysRealEstateTax ?? false),
     bundesland: safeConfig.bundesland ?? null,

@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Multiple donors for foundation gift tax allowance
-
-- **Rank:** Feature model. Total 28/40 (use 8, tax 9, harmony 6, safety 5). Effort M. Estimate.
-- **Area:** feature, tax.
-- **Code:** `app/lib/projection.js` (`RELATIONSHIP_OPTIONS`, `calculateGiftTaxByBrackets`, `calculateProjection`), `app/page.js`.
-- **Problem:** Gift tax at foundation setup assumes a single donor. When two parents endow a family foundation together, each parent has a separate personal allowance (§ 16 ErbStG).
-- **Goal:** Add an option for two equal donors at setup so the personal gift tax allowance and bracket progression apply per donor.
-- **Acceptance test:** `app/lib/projection.test.js` checks that two donors with 800,000 € initial capital in tax class I pay 0 € gift tax.
-
 ### Teilfreistellung for equity ETFs (§ 20 InvStG)
 
 - **Rank:** Feature model. Total 27/40 (use 7, tax 9, harmony 6, safety 5). Effort M. Estimate.

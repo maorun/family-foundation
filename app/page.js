@@ -96,6 +96,7 @@ function calculateResultFromConfig(config) {
       maintenanceValidation.parsedEvents,
       normalized.bulletLoanReinvest,
       normalized.founderPaysSetupCost,
+      normalized.donorCount,
     ),
   );
 }
@@ -104,6 +105,7 @@ function toScenarioConfig(state) {
   return {
     formValues: state.formValues,
     relationshipId: state.relationshipId,
+    donorCount: state.donorCount,
     surplusToRepayment: state.surplusToRepayment,
     comparePaysRealEstateTax: state.comparePaysRealEstateTax,
     bundesland: state.bundesland,
@@ -166,6 +168,7 @@ export default function Home() {
     {
       formValues,
       relationshipId,
+      donorCount,
       surplusToRepayment,
       comparePaysRealEstateTax,
       bundesland,
@@ -190,6 +193,7 @@ export default function Home() {
   ] = useState({
     formValues: DEFAULT_FORM_VALUES,
     relationshipId: DEFAULT_RELATIONSHIP_ID,
+    donorCount: 1,
     surplusToRepayment: false,
     comparePaysRealEstateTax: false,
     bundesland: null,
@@ -328,6 +332,7 @@ export default function Home() {
             current: {
               formValues,
               relationshipId,
+              donorCount,
               surplusToRepayment,
               comparePaysRealEstateTax,
               bundesland,
@@ -355,6 +360,7 @@ export default function Home() {
   }, [
     formValues,
     relationshipId,
+    donorCount,
     surplusToRepayment,
     comparePaysRealEstateTax,
     bundesland,
@@ -786,6 +792,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -820,6 +827,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -849,9 +857,55 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
+      };
+    });
+  }
+
+  function handleDonorCountChange(twoDonors) {
+    const nextDonorCount = twoDonors ? 2 : 1;
+    setState((currentState) => {
+      const validation = validateFormValues(
+        getEffectiveFormValues(
+          currentState.formValues,
+          currentState.includeRealEstate,
+          currentState.includeDistributions,
+        ),
+        currentState.bulletLoan,
+      );
+      const taxValidation = validatePersonalTaxSteps(currentState.personalTaxSteps);
+      const maintenanceValidation = validateMaintenanceEvents(currentState.maintenanceEvents);
+      if (!validation.input || !taxValidation.parsedSteps) {
+        return {
+          ...currentState,
+          donorCount: nextDonorCount,
+        };
+      }
+
+      const result = calculateProjection(
+        createProjectionInput(
+          validation.input,
+          getRelationshipOption(currentState.relationshipId),
+          currentState.surplusToRepayment,
+          taxValidation.parsedSteps,
+          currentState.includeRealEstate ? currentState.comparePaysRealEstateTax : false,
+          currentState.bulletLoan,
+          currentState.lenderIsTenant,
+          currentState.tenantRentFromExternalFunds,
+          maintenanceValidation.parsedEvents,
+          currentState.bulletLoanReinvest,
+          currentState.founderPaysSetupCost,
+          nextDonorCount,
+        ),
+      );
+
+      return {
+        ...currentState,
+        donorCount: nextDonorCount,
+        result,
       };
     });
   }
@@ -877,6 +931,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -905,6 +960,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -933,6 +989,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1003,6 +1060,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1034,6 +1092,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1066,6 +1125,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1096,6 +1156,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1127,6 +1188,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 checked ? currentState.bulletLoanReinvest : false,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1162,6 +1224,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 checked,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1194,6 +1257,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1222,6 +1286,7 @@ export default function Home() {
                 validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1282,6 +1347,7 @@ export default function Home() {
                 validateMaintenanceEvents(nextEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1311,6 +1377,7 @@ export default function Home() {
                 validateMaintenanceEvents(nextEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1342,6 +1409,7 @@ export default function Home() {
                 validateMaintenanceEvents(nextEvents).parsedEvents,
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
+                currentState.donorCount,
               ),
             )
           : currentState.result,
@@ -1584,6 +1652,18 @@ export default function Home() {
               Für die Erstausstattung gilt die günstigste Steuerklasse aus dem Kreis der Begünstigten; der progressive Stufentarif (§ 19 ErbStG) und der pauschale Freibetrag werden daraus abgeleitet.
             </p>
           </fieldset>
+          <div className={styles.checkboxRow}>
+            <input
+              id="twoDonors"
+              type="checkbox"
+              checked={donorCount === 2}
+              onChange={(event) => handleDonorCountChange(event.target.checked)}
+              className={styles.checkbox}
+            />
+            <label htmlFor="twoDonors" className={styles.checkboxLabel}>
+              Zwei gleichberechtigte Stifter (z. B. beide Elternteile – Freibetrag &amp; Stufentarif je Stifter)
+            </label>
+          </div>
           <div className={styles.checkboxRow}>
             <input
               id="includeRealEstate"

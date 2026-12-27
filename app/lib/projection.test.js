@@ -912,3 +912,68 @@ describe("loss carryforward", () => {
     expect(gainYearWithCarryforward.saleTax).toBeLessThan(gainYearWithoutCarryforward.saleTax);
   });
 });
+
+describe("multiple donors gift tax allowance", () => {
+  it("applies two personal allowances for donorCount = 2 in tax class I (800,000 € -> 0 € tax)", () => {
+    const input = createProjectionInput(
+      validateFormValues(
+        getEffectiveFormValues(
+          {
+            ...DEFAULT_FORM_VALUES,
+            initialCapital: "800000",
+            foundationSetupCost: "0",
+            projectionYears: "1",
+          },
+          false,
+        ),
+      ).input,
+      getRelationshipOption("class1-children-only"),
+      false,
+      [{ fromYear: 1, rate: 0.42 }],
+      false,
+      false,
+      false,
+      false,
+      [],
+      false,
+      false,
+      2,
+    );
+
+    const result = calculateProjection(input);
+    expect(result.giftTaxAllowance).toBe(800_000);
+    expect(result.taxableGiftBase).toBe(0);
+    expect(result.giftTax).toBe(0);
+  });
+
+  it("applies progressive brackets per donor for donorCount = 2 above combined allowance", () => {
+    const input = createProjectionInput(
+      validateFormValues(
+        getEffectiveFormValues(
+          {
+            ...DEFAULT_FORM_VALUES,
+            initialCapital: "1000000",
+            foundationSetupCost: "0",
+            projectionYears: "1",
+          },
+          false,
+        ),
+      ).input,
+      getRelationshipOption("class1-children-only"),
+      false,
+      [{ fromYear: 1, rate: 0.42 }],
+      false,
+      false,
+      false,
+      false,
+      [],
+      false,
+      false,
+      2,
+    );
+
+    const result = calculateProjection(input);
+    // Each donor contributes 500,000 € minus 400,000 € allowance = 100,000 € taxable at 11 % = 11,000 €
+    expect(result.giftTax).toBe(22_000);
+  });
+});

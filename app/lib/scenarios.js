@@ -157,3 +157,41 @@ export function parseImportedScenariosJson(jsonText) {
 
   return { error: null, scenarios, current };
 }
+
+function getCompareWealthForScenario(row, compareType, includeRealEstate) {
+  if (!row) return 0;
+  if (!includeRealEstate || compareType === "etfOnly") return row.etfOnlyWealth;
+  if (compareType === "selfUse") return row.selfUseWealth;
+  return row.compareWealth;
+}
+
+export function extractScenarioMetrics(projectionResult, compareType, includeRealEstate) {
+  const rows = projectionResult?.rows ?? [];
+  const lastRow = rows[rows.length - 1];
+  const foundationWealth = lastRow?.foundationWealth ?? 0;
+  const personAssetPosition = lastRow?.personAssetPosition ?? 0;
+  const combinedWealth = foundationWealth + personAssetPosition;
+  const compareWealth = getCompareWealthForScenario(lastRow, compareType, includeRealEstate);
+
+  return {
+    projectionYears: projectionResult?.input?.projectionYears ?? 0,
+    giftTax: projectionResult?.giftTax ?? 0,
+    foundationWealth,
+    personAssetPosition,
+    combinedWealth,
+    compareWealth,
+    outcomeDelta: combinedWealth - compareWealth,
+  };
+}
+
+export function compareScenarioMetrics(activeMetrics, baselineMetrics) {
+  return {
+    giftTaxDelta: activeMetrics.giftTax - baselineMetrics.giftTax,
+    foundationWealthDelta: activeMetrics.foundationWealth - baselineMetrics.foundationWealth,
+    personAssetPositionDelta:
+      activeMetrics.personAssetPosition - baselineMetrics.personAssetPosition,
+    combinedWealthDelta: activeMetrics.combinedWealth - baselineMetrics.combinedWealth,
+    outcomeDeltaDiff: activeMetrics.outcomeDelta - baselineMetrics.outcomeDelta,
+  };
+}
+

@@ -40,9 +40,11 @@ import {
 } from "./lib/projection";
 import {
   exportScenariosToJson,
+  extractScenarioMetrics,
   normalizeConfig,
   parseImportedScenariosJson,
 } from "./lib/scenarios";
+import ScenarioComparisonPanel from "./components/ScenarioComparisonPanel";
 import ScenarioManager from "./components/ScenarioManager";
 import SensitivityPanel from "./components/SensitivityPanel";
 import StickyFooter from "./components/StickyFooter";
@@ -235,6 +237,28 @@ export default function Home() {
   });
   const scenarioFileInputRef = useRef(null);
   const [scenarioImportNotice, setScenarioImportNotice] = useState(null);
+  const [compareScenarioName, setCompareScenarioName] = useState("");
+
+  const activeScenarioMetrics = useMemo(
+    () => extractScenarioMetrics(result, compareType, includeRealEstate),
+    [result, compareType, includeRealEstate],
+  );
+
+  const selectedCompareScenario = useMemo(
+    () => scenarios.find((entry) => entry.name === compareScenarioName) ?? null,
+    [scenarios, compareScenarioName],
+  );
+
+  const compareScenarioMetricsResult = useMemo(() => {
+    if (!selectedCompareScenario) return null;
+    const normalizedCompare = normalizeConfig(selectedCompareScenario.config);
+    const compareResult = calculateResultFromConfig(normalizedCompare);
+    return extractScenarioMetrics(
+      compareResult,
+      normalizedCompare.compareType,
+      normalizedCompare.includeRealEstate,
+    );
+  }, [selectedCompareScenario]);
 
   // Sync slider UI state when formValues change externally (e.g. scenario loading)
   useEffect(() => {
@@ -2248,6 +2272,15 @@ export default function Home() {
           cards={cards}
           onExportCsv={handleExportCsv}
           onPrint={handlePrint}
+        />
+
+        <ScenarioComparisonPanel
+          scenarios={scenarios}
+          compareScenarioName={selectedCompareScenario ? selectedCompareScenario.name : ""}
+          onCompareScenarioChange={setCompareScenarioName}
+          activeScenarioName={activeScenarioName}
+          activeMetrics={activeScenarioMetrics}
+          compareMetrics={compareScenarioMetricsResult}
         />
 
         <SensitivityPanel

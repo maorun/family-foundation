@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Side-by-side scenario comparison view
-
-- **Rank:** Feature model. Total 27/40 (use 9, tax 2, harmony 8, safety 8). Effort M. Estimate.
-- **Area:** feature, scenarios, ui, chart.
-- **Code:** `app/page.js` (`calculateResultFromConfig`, `STORAGE_KEY_V2`), `app/page.module.css`.
-- **Problem:** Users can save multiple scenarios, but only one scenario is visible at a time. Comparing two foundation structures requires switching back and forth.
-- **Goal:** Allow selecting a second saved scenario as a comparison baseline and display end-of-horizon metrics and wealth deltas side by side.
-- **Acceptance test:** Selecting a second scenario displays both scenario totals and their difference without modifying the active scenario.
-
 ### Component and UI integration tests with Testing Library
 
 - **Rank:** Maintenance model. Total 26/40 (reach 7, safety 9, speed 5, unblocks 5). Effort M. Estimate.

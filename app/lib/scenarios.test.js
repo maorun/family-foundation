@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FORM_VALUES } from "./constants";
+import { calculateProjection, createProjectionInput, getRelationshipOption, validateFormValues } from "./projection";
 import {
+  compareScenarioMetrics,
   exportScenariosToJson,
+  extractScenarioMetrics,
   normalizeConfig,
   parseImportedScenariosJson,
 } from "./scenarios";
@@ -57,3 +60,38 @@ describe("scenario JSON import and export", () => {
     expect(imported.scenarios).toBeNull();
   });
 });
+
+describe("side-by-side scenario comparison metrics", () => {
+  it("extracts end-of-horizon metrics and computes deltas between two scenarios", () => {
+    const baseRes = calculateProjection(
+      createProjectionInput(
+        validateFormValues({ ...DEFAULT_FORM_VALUES, initialCapital: "200000" }, false).input,
+        getRelationshipOption("class1-children-only"),
+        false,
+        [{ fromYear: 1, rate: 0.42 }],
+        false,
+      ),
+    );
+    const higherRes = calculateProjection(
+      createProjectionInput(
+        validateFormValues({ ...DEFAULT_FORM_VALUES, initialCapital: "500000" }, false).input,
+        getRelationshipOption("class1-children-only"),
+        false,
+        [{ fromYear: 1, rate: 0.42 }],
+        false,
+      ),
+    );
+
+    const baseMetrics = extractScenarioMetrics(baseRes, "etfOnly", false);
+    const higherMetrics = extractScenarioMetrics(higherRes, "etfOnly", false);
+    const delta = compareScenarioMetrics(higherMetrics, baseMetrics);
+
+    expect(higherMetrics.combinedWealth).toBeGreaterThan(baseMetrics.combinedWealth);
+    expect(delta.combinedWealthDelta).toBeCloseTo(
+      higherMetrics.combinedWealth - baseMetrics.combinedWealth,
+      6,
+    );
+    expect(delta.giftTaxDelta).toBeGreaterThan(0);
+  });
+});
+

@@ -1,0 +1,54 @@
+import { GIFT_TAX_BRACKETS, RELATIONSHIP_OPTIONS } from "./constants";
+
+/**
+ * Berechnet die Schenkung-/Erbschaftsteuer nach dem Stufentarif des § 19 Abs. 1 ErbStG
+ * unter Anwendung der Härtefallregelung des § 19 Abs. 3 ErbStG.
+ *
+ * Die Härtefallregelung begrenzt den Steuermehrbetrag beim Überschreiten einer
+ * Wertgrenze auf 50 % des Mehrbetrags des steuerpflichtigen Erwerbs über diese Grenze.
+ *
+ * @param {number} taxableAmount - Steuerpflichtiger Erwerb nach Abzug des Freibetrags (≥ 0)
+ * @param {"I"|"II"|"III"} taxClass - Steuerklasse gem. § 15 ErbStG
+ * @returns {number} Festzusetzende Steuer
+ */
+export function calculateGiftTaxByBrackets(taxableAmount, taxClass) {
+  if (taxableAmount <= 0) return 0;
+  const brackets = GIFT_TAX_BRACKETS[taxClass];
+  let bracketIdx = brackets.findIndex((b) => taxableAmount <= b.upTo);
+  // Defensive fallback: the last bracket always has upTo: Infinity, so this is
+  // normally unreachable, but guards against accidental table truncation.
+  if (bracketIdx === -1) bracketIdx = brackets.length - 1;
+
+  const tax = taxableAmount * brackets[bracketIdx].rate;
+
+  // § 19 Abs. 3 ErbStG: Härteklausel – der Steuermehrbetrag gegenüber der
+  // nächstniedrigen Wertstufe darf 50 % des diese Stufe übersteigenden Betrages
+  // nicht überschreiten.
+  if (bracketIdx > 0) {
+    const prev = brackets[bracketIdx - 1];
+    const taxAtPrevCeiling = prev.upTo * prev.rate;
+    const excess = taxableAmount - prev.upTo;
+    if (tax - taxAtPrevCeiling > 0.5 * excess) {
+      return taxAtPrevCeiling + 0.5 * excess;
+    }
+  }
+
+  return tax;
+}
+
+export function getRelationshipOption(relationshipId) {
+  return (
+    RELATIONSHIP_OPTIONS.find((option) => option.id === relationshipId) ??
+    RELATIONSHIP_OPTIONS[0]
+  );
+}
+
+export function getPersonalTaxRateForYear(personalTaxSteps, year) {
+  // personalTaxSteps is sorted ascending by fromYear; iterate in reverse for efficiency
+  for (let i = personalTaxSteps.length - 1; i >= 0; i--) {
+    if (personalTaxSteps[i].fromYear <= year) {
+      return personalTaxSteps[i].rate;
+    }
+  }
+  return personalTaxSteps[0].rate;
+}

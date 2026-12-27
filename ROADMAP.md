@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Split `app/page.js` into feature components
-
-- **Rank:** Maintenance model. Total 29/40 (reach 8, safety 6, speed 7, unblocks 8). Effort L. Estimate.
-- **Area:** architecture, tech-debt, ui.
-- **Code:** `app/page.js`, new components under `app/components/` (input form, chart panel, yearly overview table, sensitivity panel, scenario manager).
-- **Problem:** `app/page.js` has 2,909 lines and holds all UI state, `localStorage` persistence, charts, tables, sensitivity analysis, and forms in one file.
-- **Goal:** Extract each major section of `app/page.js` into dedicated components under `app/components/` while keeping all state transitions deterministic.
-- **Acceptance test:** `npm run lint`, `npm run test`, and `npm run build` pass, and all UI sections behave identically.
-
 ### Loss carryforward for foundation KSt and private ETF losses
 
 - **Rank:** Feature model. Total 28/40 (use 7, tax 9, harmony 7, safety 5). Effort M. Estimate.

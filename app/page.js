@@ -130,21 +130,128 @@ function toScenarioConfig(state) {
 }
 
 function ServiceWorkerRegistration() {
-  useEffect(() => {
-    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) {
-      return;
-    }
+  const [isOffline, setIsOffline] = useState(
+    () => typeof navigator !== "undefined" && navigator.onLine === false,
+  );
+  const [offlineDismissed, setOfflineDismissed] = useState(false);
+  const [waitingWorker, setWaitingWorker] = useState(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
 
-    const registerServiceWorker = () => {
-      const buildId = process.env.NEXT_PUBLIC_BUILD_ID || "1";
-      navigator.serviceWorker.register(`/sw.js?v=${encodeURIComponent(buildId)}`).catch(() => {});
+  useEffect(() => {
+    const handleOffline = () => {
+      setIsOffline(true);
+      setOfflineDismissed(false);
+    };
+    const handleOnline = () => {
+      setIsOffline(false);
     };
 
-    window.addEventListener("load", registerServiceWorker);
-    return () => window.removeEventListener("load", registerServiceWorker);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+
+    let active = true;
+    const registerServiceWorker = () => {
+      if (
+        (process.env.NODE_ENV !== "production" && process.env.NODE_ENV !== "test") ||
+        !("serviceWorker" in navigator)
+      ) {
+        return;
+      }
+
+      const buildId = process.env.NEXT_PUBLIC_BUILD_ID || "1";
+      navigator.serviceWorker
+        .register(`/sw.js?v=${encodeURIComponent(buildId)}`)
+        .then((registration) => {
+          if (!active || !registration) return;
+          if (registration.waiting) {
+            setWaitingWorker(registration.waiting);
+            setUpdateDismissed(false);
+          }
+          if (typeof registration.addEventListener === "function") {
+            registration.addEventListener("updatefound", () => {
+              const installing = registration.installing;
+              if (!installing || typeof installing.addEventListener !== "function") return;
+              installing.addEventListener("statechange", () => {
+                if (
+                  active &&
+                  installing.state === "installed" &&
+                  navigator.serviceWorker.controller
+                ) {
+                  setWaitingWorker(installing);
+                  setUpdateDismissed(false);
+                }
+              });
+            });
+          }
+        })
+        .catch(() => {});
+    };
+
+    if (document.readyState === "complete") {
+      registerServiceWorker();
+    } else {
+      window.addEventListener("load", registerServiceWorker);
+    }
+
+    return () => {
+      active = false;
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("load", registerServiceWorker);
+    };
   }, []);
 
-  return null;
+  function handleReloadForUpdate() {
+    if (waitingWorker && typeof waitingWorker.postMessage === "function") {
+      waitingWorker.postMessage({ type: "SKIP_WAITING" });
+    }
+    window.location.reload();
+  }
+
+  const showOffline = isOffline && !offlineDismissed;
+  const showUpdate = Boolean(waitingWorker) && !updateDismissed;
+
+  if (!showOffline && !showUpdate) {
+    return null;
+  }
+
+  return (
+    <div className={`${styles.pwaStatusBar} ${styles.noPrint}`}>
+      {showOffline && (
+        <div className={styles.offlineBadge} role="status">
+          <span>Offline-Modus – Berechnungen laufen lokal</span>
+          <button
+            type="button"
+            onClick={() => setOfflineDismissed(true)}
+            className={styles.pwaDismissButton}
+            aria-label="Offline-Hinweis schließen"
+          >
+            ×
+          </button>
+        </div>
+      )}
+      {showUpdate && (
+        <div className={styles.updateBanner} role="status">
+          <span>Neue Version verfügbar.</span>
+          <button
+            type="button"
+            onClick={handleReloadForUpdate}
+            className={styles.pwaActionButton}
+          >
+            Neu laden
+          </button>
+          <button
+            type="button"
+            onClick={() => setUpdateDismissed(true)}
+            className={styles.pwaDismissButton}
+            aria-label="Update-Hinweis schließen"
+          >
+            ×
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function getActiveCompareWealth(row, compareType, includeRealEstate) {

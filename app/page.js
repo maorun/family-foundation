@@ -142,7 +142,8 @@ function ServiceWorkerRegistration() {
     }
 
     const registerServiceWorker = () => {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      const buildId = process.env.NEXT_PUBLIC_BUILD_ID || "1";
+      navigator.serviceWorker.register(`/sw.js?v=${encodeURIComponent(buildId)}`).catch(() => {});
     };
 
     window.addEventListener("load", registerServiceWorker);

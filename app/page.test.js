@@ -32,7 +32,12 @@ describe("Home UI integration", () => {
     fireEvent.change(capitalInput, { target: { value: "-100" } });
 
     expect(capitalInput).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByText(/Bitte korrigieren Sie die rot markierten Eingaben/i)).toBeInTheDocument();
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/Bitte korrigieren Sie die rot markierten Eingaben/i);
+
+    const jumpButton = screen.getByRole("button", { name: /Stiftungskapital bei Gründung/i });
+    fireEvent.click(jumpButton);
+    expect(document.activeElement).toBe(capitalInput);
   });
 
   it("toggles real-estate fields when includeRealEstate checkbox is clicked", () => {

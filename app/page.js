@@ -460,10 +460,10 @@ export default function Home() {
   const hasInvalidTaxSteps = taxStepsValidation.parsedSteps === null;
   const hasInvalidLoanInterestSteps = loanInterestStepsValidation.parsedSteps === null;
   const hasInvalidMaintenanceEvents = maintenanceValidation.invalidIndices.length > 0;
-  const invalidFieldLabels = useMemo(
+  const invalidFields = useMemo(
     () =>
       FIELD_DEFINITIONS.filter((field) => validation.invalidIds.includes(field.id)).map(
-        (field) => field.label,
+        (field) => ({ id: field.id, label: field.label }),
       ),
     [validation.invalidIds],
   );
@@ -1981,6 +1981,19 @@ export default function Home() {
     }
   }
 
+  function handleFocusInvalidField(fieldId) {
+    const element = document.getElementById(fieldId);
+    if (!element) return;
+    const details = element.closest("details");
+    if (details && !details.open) {
+      details.open = true;
+    }
+    if (typeof element.scrollIntoView === "function") {
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    element.focus();
+  }
+
   function handlePrint() {
     window.print();
   }
@@ -2465,21 +2478,6 @@ export default function Home() {
             </button>
           </div>
           <p className={styles.hint}>Leere oder ungültige Eingaben werden rot markiert.</p>
-          {hasInvalidFields || hasInvalidTaxSteps || hasInvalidLoanInterestSteps ? (
-            <div className={styles.validationMessage}>
-              <p>
-                Bitte korrigieren Sie die rot markierten Eingaben. Bis dahin bleiben
-                die zuletzt gültigen Ergebnisse sichtbar.
-              </p>
-              {invalidFieldLabels.length > 0 && (
-                <ul className={styles.validationList}>
-                  {invalidFieldLabels.map((label) => (
-                    <li key={label}>{label}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ) : null}
           <ScenarioManager
             scenarioNameInput={scenarioNameInput}
             onScenarioNameInputChange={handleScenarioNameInputChange}
@@ -2774,6 +2772,58 @@ export default function Home() {
             erfolgt in 30 gleichen Jahresraten an das Finanzamt (§ 24 ErbStG).
           </p>
         </section>
+
+        {hasInvalidFields || hasInvalidTaxSteps || hasInvalidLoanInterestSteps ? (
+          <div className={styles.validationMessage} role="alert">
+            <p>
+              Bitte korrigieren Sie die rot markierten Eingaben. Bis dahin bleiben
+              die zuletzt gültigen Ergebnisse sichtbar.
+            </p>
+            <ul className={styles.validationList}>
+              {invalidFields.map((field) => (
+                <li key={field.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleFocusInvalidField(field.id)}
+                    className={styles.validationJumpButton}
+                  >
+                    {field.label}
+                  </button>
+                </li>
+              ))}
+              {hasInvalidTaxSteps && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleFocusInvalidField(
+                        `taxStepFrom_${taxStepsValidation.invalidIndices[0] ?? 0}`,
+                      )
+                    }
+                    className={styles.validationJumpButton}
+                  >
+                    Persönlicher Steuersatz des Darlehensgebers
+                  </button>
+                </li>
+              )}
+              {hasInvalidLoanInterestSteps && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleFocusInvalidField(
+                        `loanInterestStepFrom_${loanInterestStepsValidation.invalidIndices[0] ?? 0}`,
+                      )
+                    }
+                    className={styles.validationJumpButton}
+                  >
+                    Zinssatz-Staffel für Anschlussfinanzierung
+                  </button>
+                </li>
+              )}
+            </ul>
+          </div>
+        ) : null}
 
         <SummaryCardsSection
           cards={cards}

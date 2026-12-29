@@ -31,15 +31,6 @@ No open entry.
 
 ## Priority 4
 
-### Validation summary banner with field focus jump
-
-- **Rank:** Feature model. Total 17/40 (use 6, tax 0, harmony 5, safety 6). Effort S. Estimate.
-- **Area:** ui, accessibility.
-- **Code:** `app/page.js` (`validateFormValues`, form inputs), `app/page.module.css`.
-- **Problem:** When an invalid input is inside a collapsed or off-screen form section, users do not immediately see why the results fell back to `DEFAULT_RESULT`.
-- **Goal:** Display a clickable validation banner above the results panel that opens the target section and moves focus to the invalid field.
-- **Acceptance test:** Entering an invalid negative number renders the banner, and clicking the error item focuses the matching input element.
-
 ### Move `FIELD_HELP_TEXT_BY_ID` into `FIELD_DEFINITIONS`
 
 - **Rank:** Maintenance model. Total 16/40 (reach 4, safety 4, speed 5, unblocks 3). Effort S. Estimate.

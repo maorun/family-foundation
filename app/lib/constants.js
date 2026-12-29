@@ -110,6 +110,16 @@ export const FIELD_DEFINITIONS = [
     realEstate: true,
   },
   {
+    id: "propertyExitYear",
+    label: "Geplantes Verkaufsjahr Immobilie (0 = kein Verkauf)",
+    min: 0,
+    max: 200,
+    step: "1",
+    integer: true,
+    defaultValue: 0,
+    realEstate: true,
+  },
+  {
     id: "etfReturnRate",
     label: "ETF-Rendite p.a. (%)",
     min: 0,

@@ -19,6 +19,7 @@ import {
 } from "./etf";
 import {
   calculateGiftTaxByBrackets,
+  computePropertyExitComparison,
   getPersonalTaxRateForYear,
   getRelationshipOption,
 } from "./tax";
@@ -930,7 +931,27 @@ export function calculateProjection(input) {
       distributionEtfSaleGross,
       distributionEtfSaleTax,
       distributionEtfSaleNet,
+      privateBookValue:
+        privateRemainingDepreciableBuilding +
+        input.landValue +
+        (input.comparePaysRealEstateTax ? realEstateTaxLandPortion : 0),
     });
+  }
+
+  const exitYearInput = Math.round(input.propertyExitYear ?? 0);
+  let propertyExitComparison = null;
+  if (exitYearInput > 0 && propertyValue > 0 && rows.length > 1) {
+    const clampedExitYear = Math.min(exitYearInput, input.projectionYears);
+    const exitRow = rows[clampedExitYear];
+    if (exitRow) {
+      propertyExitComparison = computePropertyExitComparison({
+        salePrice: exitRow.propertyMarketValue ?? propertyValue,
+        foundationBookValue: exitRow.buildingBookValue,
+        privateBookValue: exitRow.privateBookValue,
+        exitYear: clampedExitYear,
+        personalTaxRate: exitRow.personalTaxRate,
+      });
+    }
   }
 
   return {
@@ -952,6 +973,7 @@ export function calculateProjection(input) {
     deferredPurchase,
     purchaseYear,
     annualDepreciationBase: depreciableBuildingBase * input.depreciationRate,
+    propertyExitComparison,
     rows,
   };
 }

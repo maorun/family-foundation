@@ -1155,3 +1155,75 @@ describe("Erbersatzsteuer installment vs lump sum (§ 24 ErbStG)", () => {
     expect(lumpYear31.erbsInstallmentPaid).toBe(0);
   });
 });
+
+describe("Spekulationsfrist comparison (§ 23 EStG)", () => {
+  it("charges 0 € capital gains tax for private sale in year 11 while taxing foundation gain above book value", () => {
+    const formValues = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "400000",
+        loanAmount: "300000",
+        buildingValue: "200000",
+        landValue: "200000",
+        realEstateTaxRate: "5",
+        depreciationRate: "2",
+        propertyAppreciationRate: "2",
+        propertyExitYear: "11",
+        projectionYears: "15",
+      },
+      true,
+    );
+    const result = calculateProjection(
+      createProjectionInput(
+        validateFormValues(formValues, false).input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        [{ fromYear: 1, rate: 0.42 }],
+        true,
+      ),
+    );
+
+    const exit = result.propertyExitComparison;
+    expect(exit).not.toBeNull();
+    expect(exit.exitYear).toBe(11);
+    expect(exit.isPrivateTaxFree).toBe(true);
+    expect(exit.privateCapitalGainsTax).toBe(0);
+    expect(exit.privateNetProceeds).toBeCloseTo(exit.salePrice, 6);
+    expect(exit.foundationGain).toBeGreaterThan(0);
+    expect(exit.foundationCapitalGainsTax).toBeGreaterThan(0);
+    expect(exit.foundationNetProceeds).toBeLessThan(exit.privateNetProceeds);
+  });
+
+  it("taxes private sale gain within the 10-year Spekulationsfrist (year 5)", () => {
+    const formValues = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "400000",
+        loanAmount: "300000",
+        buildingValue: "200000",
+        landValue: "200000",
+        realEstateTaxRate: "5",
+        depreciationRate: "2",
+        propertyAppreciationRate: "2",
+        propertyExitYear: "5",
+        projectionYears: "10",
+      },
+      true,
+    );
+    const result = calculateProjection(
+      createProjectionInput(
+        validateFormValues(formValues, false).input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        [{ fromYear: 1, rate: 0.42 }],
+        true,
+      ),
+    );
+
+    const exit = result.propertyExitComparison;
+    expect(exit).not.toBeNull();
+    expect(exit.exitYear).toBe(5);
+    expect(exit.isPrivateTaxFree).toBe(false);
+    expect(exit.privateCapitalGainsTax).toBeGreaterThan(0);
+  });
+});

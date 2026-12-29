@@ -57,6 +57,7 @@ export function validateFormValues(formValues, bulletLoan = false) {
       monthlyRent: parsedValues.monthlyRent,
       depreciationRate: parsedValues.depreciationRate / 100,
       propertyAppreciationRate: parsedValues.propertyAppreciationRate / 100,
+      propertyExitYear: parsedValues.propertyExitYear,
       etfReturnRate: parsedValues.etfReturnRate / 100,
       etfCostRatio: parsedValues.etfCostRatio / 100,
       etfBasisInterestRate: parsedValues.etfBasisInterestRate / 100,

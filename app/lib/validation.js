@@ -1,4 +1,4 @@
-import { FIELD_DEFINITIONS } from "./constants";
+import { FIELD_DEFINITIONS, GEWERBESTEUER_MESSZAHL } from "./constants";
 
 export function parseNumber(value) {
   if (value.trim() === "") {
@@ -58,6 +58,7 @@ export function validateFormValues(formValues, bulletLoan = false) {
       depreciationRate: parsedValues.depreciationRate / 100,
       propertyAppreciationRate: parsedValues.propertyAppreciationRate / 100,
       propertyExitYear: parsedValues.propertyExitYear,
+      gewerbesteuerRate: (parsedValues.gewerbesteuerHebesatz / 100) * GEWERBESTEUER_MESSZAHL,
       etfReturnRate: parsedValues.etfReturnRate / 100,
       etfCostRatio: parsedValues.etfCostRatio / 100,
       etfBasisInterestRate: parsedValues.etfBasisInterestRate / 100,

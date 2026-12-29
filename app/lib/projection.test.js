@@ -1306,3 +1306,58 @@ describe("calculateSensitivityMatrix2D", () => {
     expect(matrix.cells[0][4].outcomeDelta).toBeCloseTo(expectedDelta, 6);
   });
 });
+
+describe("Gewerbesteuer option", () => {
+  it("adds 14 % trade tax (3.5 % * 400 %) to foundation tax burden when Hebesatz is 400 %", () => {
+    const baseValues = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "400000",
+        foundationSetupCost: "0",
+        annualAdminCost: "0",
+        loanAmount: "0",
+        buildingValue: "200000",
+        landValue: "200000",
+        realEstateTaxRate: "0",
+        monthlyRent: "2000",
+        depreciationRate: "2",
+        etfReturnRate: "0",
+        etfBasisInterestRate: "0",
+        gewerbesteuerHebesatz: "0",
+        projectionYears: "1",
+      },
+      true,
+    );
+    const withGewStValues = { ...baseValues, gewerbesteuerHebesatz: "400" };
+
+    const baseRes = calculateProjection(
+      createProjectionInput(
+        validateFormValues(baseValues, false).input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        [{ fromYear: 1, rate: 0.42 }],
+        false,
+      ),
+    );
+    const gewStRes = calculateProjection(
+      createProjectionInput(
+        validateFormValues(withGewStValues, false).input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        [{ fromYear: 1, rate: 0.42 }],
+        false,
+      ),
+    );
+
+    const baseRow = baseRes.rows[1];
+    const gewStRow = gewStRes.rows[1];
+
+    expect(baseRow.guvGewStAmount).toBe(0);
+    expect(gewStRow.guvKstBase).toBeGreaterThan(0);
+    expect(gewStRow.guvGewStAmount).toBeCloseTo(gewStRow.guvKstBase * 0.14, 6);
+    expect(baseRow.foundationWealth - gewStRow.foundationWealth).toBeCloseTo(
+      gewStRow.guvGewStAmount,
+      6,
+    );
+  });
+});

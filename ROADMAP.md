@@ -31,15 +31,6 @@ No open entry.
 
 ## Priority 4
 
-### Gewerbesteuer option for non-exempt foundation activities
-
-- **Rank:** Feature model. Total 19/40 (use 4, tax 7, harmony 4, safety 4). Effort M. Estimate.
-- **Area:** feature, tax, real-estate.
-- **Code:** `app/lib/projection.js` (`FIELD_DEFINITIONS`, `calculateProjection`), `app/page.js`.
-- **Problem:** The foundation model applies KSt and SolZ only. If the extended trade tax deduction (§ 9 Nr. 1 S. 2 GewStG) does not apply, Gewerbesteuer applies in addition to KSt.
-- **Goal:** Add an optional Gewerbesteuer toggle with a Hebesatz input (%) for foundation rental and operating income.
-- **Acceptance test:** `app/lib/projection.test.js` checks that enabling Gewerbesteuer with a 400 % Hebesatz adds 14 % trade tax (3.5 % * 400 %) to the foundation tax burden.
-
 ### CSV export with input assumptions and sensitivity table
 
 - **Rank:** Feature model. Total 18/40 (use 5, tax 0, harmony 7, safety 6). Effort S. Estimate.

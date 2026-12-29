@@ -5,6 +5,7 @@ import {
   ERBERSATZ_CHILDREN,
   ERBERSATZ_CHILD_ALLOWANCE,
   ERBERSATZ_CYCLE_YEARS,
+  ERBERSATZ_INSTALLMENT_INTEREST_RATE,
   ERBERSATZ_TAX_CLASS,
   ETF_VORABPAUSCHALE_BASIS_FACTOR,
   KST_COMBINED_RATE,
@@ -527,8 +528,10 @@ export function calculateProjection(input) {
       : 0;
 
     // Erbersatzsteuer: Auslösung alle 30 Jahre (frühestens Jahr 30, nie Jahr 0)
+    const erbersatzInstallment = input.erbersatzInstallment ?? true;
     let erbsTriggeredAmount = 0;
-    if (year > 0 && year % ERBERSATZ_CYCLE_YEARS === 0) {
+    const isErbsTriggerYear = year > 0 && year % ERBERSATZ_CYCLE_YEARS === 0;
+    if (isErbsTriggerYear) {
       const { etfLiquidationValue: foundationEtfLiquidationForErbs } = computeEtfSaleTaxData(
         foundationEtfBalance,
         foundationEtfContributions,
@@ -544,26 +547,34 @@ export function calculateProjection(input) {
         netWealthForErbs / ERBERSATZ_CHILDREN - ERBERSATZ_CHILD_ALLOWANCE,
       );
       erbsTriggeredAmount = ERBERSATZ_CHILDREN * calculateGiftTaxByBrackets(perChildTaxable, ERBERSATZ_TAX_CLASS);
-      // Ratenzahlung über 30 Jahre (§ 24 ErbStG)
       erbsRemainingLiability += erbsTriggeredAmount;
       erbsCurrentCycleAmount = erbsTriggeredAmount;
-      erbsCurrentInstallment = erbsTriggeredAmount / ERBERSATZ_CYCLE_YEARS;
+      if (erbersatzInstallment) {
+        // Ratenzahlung über 30 Jahre mit 5,5 % Verrentung (§ 24 ErbStG), erster Teilbetrag sofort fällig
+        const r = ERBERSATZ_INSTALLMENT_INTEREST_RATE;
+        const annuityFactor = r / ((1 + r) * (1 - Math.pow(1 + r, -ERBERSATZ_CYCLE_YEARS)));
+        erbsCurrentInstallment = erbsTriggeredAmount * annuityFactor;
+      } else {
+        erbsCurrentInstallment = erbsTriggeredAmount;
+      }
+    } else if (erbersatzInstallment && erbsRemainingLiability > 0) {
+      erbsRemainingLiability *= 1 + ERBERSATZ_INSTALLMENT_INTEREST_RATE;
     }
 
-    // Erbersatzsteuer: Jahresrate auszahlen
+    // Erbersatzsteuer: Jahresrate oder Einmalbetrag auszahlen
     let erbsInstallmentPaid = 0;
     if (erbsRemainingLiability > 0) {
       erbsInstallmentPaid = Math.min(erbsCurrentInstallment, erbsRemainingLiability);
       foundationCash -= erbsInstallmentPaid;
       erbsRemainingLiability -= erbsInstallmentPaid;
-      if (erbsRemainingLiability <= 0) {
+      if (erbsRemainingLiability <= 1e-6) {
         erbsRemainingLiability = 0;
         erbsCurrentInstallment = 0;
         erbsCurrentCycleAmount = 0;
       }
     }
     const erbsInstallmentShare =
-      erbsCurrentCycleAmount > 0 ? erbsInstallmentPaid / erbsCurrentCycleAmount : 0;
+      erbsCurrentCycleAmount > 0 ? Math.min(1, erbsInstallmentPaid / erbsCurrentCycleAmount) : 0;
 
     // Destinatärszahlungen (§ 20 Abs. 1 Nr. 9 EStG): jährliche Ausschüttung nach KSt
     let distributionGross = 0;

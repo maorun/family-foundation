@@ -161,12 +161,14 @@ export function createProjectionInput(
   bulletLoanReinvest = false,
   founderPaysSetupCost = false,
   donorCount = 1,
+  erbersatzInstallment = true,
 ) {
   return {
     ...validatedInput,
     giftTaxClass: relationship.taxClass,
     giftTaxAllowance: relationship.giftTaxAllowance,
     donorCount,
+    erbersatzInstallment,
     surplusToRepayment,
     personalTaxSteps,
     comparePaysRealEstateTax,

@@ -29,15 +29,6 @@ No open entry.
 
 ## Priority 3
 
-### Erbersatzsteuer installment payment option (§ 24 ErbStG)
-
-- **Rank:** Feature model. Total 25/40 (use 7, tax 7, harmony 6, safety 5). Effort M. Estimate.
-- **Area:** feature, tax, etf.
-- **Code:** `app/lib/projection.js` (`ERBERSATZ_CYCLE_YEARS`, `calculateProjection`), `app/page.js`.
-- **Problem:** Every 30 years, Erbersatzsteuer (§ 1 Abs. 1 Nr. 4 ErbStG) is deducted as a single lump sum. The model does not support the statutory 30-year installment option (§ 24 ErbStG).
-- **Goal:** Add a toggle to pay Erbersatzsteuer either as a lump sum in year 30 or in annual installments with statutory interest under § 24 ErbStG.
-- **Acceptance test:** `app/lib/projection.test.js` checks that installment mode spreads the Erbersatzsteuer cash outflow across multiple years instead of a single year.
-
 ### Spekulationsfrist comparison for private real-estate exit (§ 23 EStG)
 
 - **Rank:** Feature model. Total 24/40 (use 6, tax 8, harmony 6, safety 4). Effort M. Estimate.

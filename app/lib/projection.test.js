@@ -1085,3 +1085,73 @@ describe("property appreciation rate", () => {
     );
   });
 });
+
+describe("Erbersatzsteuer installment vs lump sum (§ 24 ErbStG)", () => {
+  it("spreads Erbersatzsteuer outflow across multiple years in installment mode and pays lump sum when disabled", () => {
+    const baseValues = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "1500000",
+        foundationSetupCost: "0",
+        annualAdminCost: "0",
+        loanAmount: "0",
+        etfReturnRate: "4",
+        etfBasisInterestRate: "0",
+        projectionYears: "35",
+      },
+      false,
+    );
+    const validated = validateFormValues(baseValues, false).input;
+    const relationship = getRelationshipOption("class1-children-only");
+
+    const installmentRes = calculateProjection(
+      createProjectionInput(
+        validated,
+        relationship,
+        false,
+        [{ fromYear: 1, rate: 0.42 }],
+        false,
+        false,
+        false,
+        false,
+        [],
+        false,
+        false,
+        1,
+        true,
+      ),
+    );
+    const lumpSumRes = calculateProjection(
+      createProjectionInput(
+        validated,
+        relationship,
+        false,
+        [{ fromYear: 1, rate: 0.42 }],
+        false,
+        false,
+        false,
+        false,
+        [],
+        false,
+        false,
+        1,
+        false,
+      ),
+    );
+
+    const instYear30 = installmentRes.rows[30];
+    const instYear31 = installmentRes.rows[31];
+    const lumpYear30 = lumpSumRes.rows[30];
+    const lumpYear31 = lumpSumRes.rows[31];
+
+    expect(instYear30.erbsTriggeredAmount).toBeGreaterThan(0);
+    expect(instYear30.erbsInstallmentPaid).toBeLessThan(instYear30.erbsTriggeredAmount);
+    expect(instYear30.erbsRemainingLiability).toBeGreaterThan(0);
+    expect(instYear31.erbsInstallmentPaid).toBeGreaterThan(0);
+
+    expect(lumpYear30.erbsTriggeredAmount).toBeGreaterThan(0);
+    expect(lumpYear30.erbsInstallmentPaid).toBeCloseTo(lumpYear30.erbsTriggeredAmount, 6);
+    expect(lumpYear30.erbsRemainingLiability).toBe(0);
+    expect(lumpYear31.erbsInstallmentPaid).toBe(0);
+  });
+});

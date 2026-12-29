@@ -115,6 +115,41 @@ export function validatePersonalTaxSteps(steps) {
   return { invalidIndices: [], parsedSteps: parsed };
 }
 
+export function validateLoanInterestSteps(steps) {
+  if (!steps || steps.length === 0) {
+    return { invalidIndices: [], parsedSteps: [] };
+  }
+
+  const invalidIndices = [];
+  const parsed = [];
+  const fromYears = new Set();
+
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    const fromYear = parseNumber(String(step.fromYear ?? ""));
+    const rate = parseNumber(String(step.rate ?? ""));
+
+    let valid = true;
+    if (fromYear === null || !Number.isInteger(fromYear) || fromYear < 1) valid = false;
+    if (rate === null || rate < 0 || rate > 100) valid = false;
+    if (fromYear !== null && fromYears.has(fromYear)) valid = false;
+
+    if (!valid) {
+      invalidIndices.push(i);
+    } else {
+      fromYears.add(fromYear);
+      parsed.push({ fromYear, rate: rate / 100 });
+    }
+  }
+
+  if (invalidIndices.length > 0) {
+    return { invalidIndices, parsedSteps: null };
+  }
+
+  parsed.sort((a, b) => a.fromYear - b.fromYear);
+  return { invalidIndices: [], parsedSteps: parsed };
+}
+
 export function validateMaintenanceEvents(events) {
   if (!events || events.length === 0) {
     return { invalidIndices: [], parsedEvents: [] };
@@ -164,6 +199,7 @@ export function createProjectionInput(
   founderPaysSetupCost = false,
   donorCount = 1,
   erbersatzInstallment = true,
+  loanInterestSteps = [],
 ) {
   return {
     ...validatedInput,
@@ -180,6 +216,7 @@ export function createProjectionInput(
     maintenanceEvents,
     bulletLoanReinvest,
     founderPaysSetupCost,
+    loanInterestSteps,
   };
 }
 

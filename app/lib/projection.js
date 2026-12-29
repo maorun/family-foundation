@@ -20,6 +20,7 @@ import {
 import {
   calculateGiftTaxByBrackets,
   computePropertyExitComparison,
+  getLoanInterestRateForYear,
   getPersonalTaxRateForYear,
   getRelationshipOption,
 } from "./tax";
@@ -364,7 +365,12 @@ export function calculateProjection(input) {
         foundationEtfTaxedGains *= (1 - maintSale.fraction);
       }
 
-      annualInterest = remainingLoan * input.loanInterestRate;
+      const yearLoanInterestRate = getLoanInterestRateForYear(
+        input.loanInterestRate,
+        input.loanInterestSteps,
+        year,
+      );
+      annualInterest = remainingLoan * yearLoanInterestRate;
       annualDepreciation = Math.min(
         remainingDepreciableBuildingValue,
         effectiveDepreciableBase * input.depreciationRate,
@@ -1019,6 +1025,7 @@ export function calculateSensitivityMatrix2D(
         ...input,
         etfReturnRate,
         loanInterestRate,
+        loanInterestSteps: [],
       });
       const lastRow = sim.rows[sim.rows.length - 1];
       const compareWealth = !lastRow

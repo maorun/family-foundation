@@ -31,15 +31,6 @@ No open entry.
 
 ## Priority 4
 
-### Dynamic interest rate steps for loan refinancing
-
-- **Rank:** Feature model. Total 18/40 (use 5, tax 3, harmony 6, safety 4). Effort M. Estimate.
-- **Area:** feature, loan.
-- **Code:** `app/lib/projection.js` (`validatePersonalTaxSteps`, `calculateProjection`), `app/page.js`.
-- **Problem:** The private loan uses a single fixed interest rate (`loanInterestRate`) for the whole horizon, even when fixed-interest periods end after 10 or 15 years.
-- **Goal:** Add optional year-based interest rate steps (matching the pattern of `personalTaxSteps`) for follow-up financing periods.
-- **Acceptance test:** `app/lib/projection.test.js` checks that an interest step starting in year 11 updates loan interest and lender taxable interest from year 11 onward.
-
 ### Validation summary banner with field focus jump
 
 - **Rank:** Feature model. Total 17/40 (use 6, tax 0, harmony 5, safety 6). Effort S. Estimate.

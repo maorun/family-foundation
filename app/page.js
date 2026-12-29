@@ -39,6 +39,7 @@ import {
   parseNumber,
   parseQueryParams,
   validateFormValues,
+  validateLoanInterestSteps,
   validateMaintenanceEvents,
   validatePersonalTaxSteps,
 } from "./lib/projection";
@@ -96,9 +97,12 @@ function calculateResultFromConfig(config) {
     normalized.bulletLoan,
   );
   const taxValidation = validatePersonalTaxSteps(normalized.personalTaxSteps);
+  const loanInterestValidation = validateLoanInterestSteps(normalized.loanInterestSteps);
   const maintenanceValidation = validateMaintenanceEvents(normalized.maintenanceEvents);
   const relationship = getRelationshipOption(normalized.relationshipId);
-  if (!validation.input || !taxValidation.parsedSteps) return DEFAULT_RESULT;
+  if (!validation.input || !taxValidation.parsedSteps || !loanInterestValidation.parsedSteps) {
+    return DEFAULT_RESULT;
+  }
   return calculateProjection(
     createProjectionInput(
       validation.input,
@@ -114,6 +118,7 @@ function calculateResultFromConfig(config) {
       normalized.founderPaysSetupCost,
       normalized.donorCount,
       normalized.erbersatzInstallment,
+      loanInterestValidation.parsedSteps,
     ),
   );
 }
@@ -129,6 +134,7 @@ function toScenarioConfig(state) {
     comparePaysRealEstateTax: state.comparePaysRealEstateTax,
     bundesland: state.bundesland,
     personalTaxSteps: state.personalTaxSteps,
+    loanInterestSteps: state.loanInterestSteps,
     selectedOverviewYear: state.selectedOverviewYear,
     includeRealEstate: state.includeRealEstate,
     includeDistributions: state.includeDistributions,
@@ -195,6 +201,7 @@ export default function Home() {
       comparePaysRealEstateTax,
       bundesland,
       personalTaxSteps,
+      loanInterestSteps,
       selectedOverviewYear,
       includeRealEstate,
       includeDistributions,
@@ -222,6 +229,7 @@ export default function Home() {
     comparePaysRealEstateTax: false,
     bundesland: null,
     personalTaxSteps: DEFAULT_PERSONAL_TAX_STEPS,
+    loanInterestSteps: [],
     selectedOverviewYear: "all",
     includeRealEstate: false,
     includeDistributions: false,
@@ -392,6 +400,7 @@ export default function Home() {
               comparePaysRealEstateTax,
               bundesland,
               personalTaxSteps,
+              loanInterestSteps,
               selectedOverviewYear,
               includeRealEstate,
               includeDistributions,
@@ -422,6 +431,7 @@ export default function Home() {
     comparePaysRealEstateTax,
     bundesland,
     personalTaxSteps,
+    loanInterestSteps,
     selectedOverviewYear,
     includeRealEstate,
     includeDistributions,
@@ -441,9 +451,14 @@ export default function Home() {
     [formValues, includeRealEstate, includeDistributions, bulletLoan],
   );
   const taxStepsValidation = useMemo(() => validatePersonalTaxSteps(personalTaxSteps), [personalTaxSteps]);
+  const loanInterestStepsValidation = useMemo(
+    () => validateLoanInterestSteps(loanInterestSteps),
+    [loanInterestSteps],
+  );
   const maintenanceValidation = useMemo(() => validateMaintenanceEvents(maintenanceEvents), [maintenanceEvents]);
   const hasInvalidFields = validation.invalidIds.length > 0;
   const hasInvalidTaxSteps = taxStepsValidation.parsedSteps === null;
+  const hasInvalidLoanInterestSteps = loanInterestStepsValidation.parsedSteps === null;
   const hasInvalidMaintenanceEvents = maintenanceValidation.invalidIndices.length > 0;
   const invalidFieldLabels = useMemo(
     () =>
@@ -882,6 +897,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -918,6 +934,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -949,6 +966,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1124,6 +1142,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1154,6 +1173,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1184,6 +1204,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1256,6 +1277,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1289,6 +1311,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1323,6 +1346,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1355,9 +1379,141 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
+      };
+    });
+  }
+
+  function handleLoanInterestStepChange(index, field, value) {
+    setState((currentState) => {
+      const nextSteps = currentState.loanInterestSteps.map((step, i) =>
+        i === index ? { ...step, [field]: value } : step,
+      );
+      const nextValidation = validateFormValues(
+        getEffectiveFormValues(
+          currentState.formValues,
+          currentState.includeRealEstate,
+          currentState.includeDistributions,
+        ),
+        currentState.bulletLoan,
+      );
+      const nextTaxValidation = validatePersonalTaxSteps(currentState.personalTaxSteps);
+      const nextLoanInterestValidation = validateLoanInterestSteps(nextSteps);
+      return {
+        ...currentState,
+        loanInterestSteps: nextSteps,
+        result:
+          nextValidation.input && nextTaxValidation.parsedSteps && nextLoanInterestValidation.parsedSteps
+            ? calculateProjection(
+                createProjectionInput(
+                  nextValidation.input,
+                  getRelationshipOption(currentState.relationshipId),
+                  currentState.surplusToRepayment,
+                  nextTaxValidation.parsedSteps,
+                  currentState.includeRealEstate ? currentState.comparePaysRealEstateTax : false,
+                  currentState.bulletLoan,
+                  currentState.lenderIsTenant,
+                  currentState.tenantRentFromExternalFunds,
+                  validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
+                  currentState.bulletLoanReinvest,
+                  currentState.founderPaysSetupCost,
+                  currentState.donorCount,
+                  currentState.erbersatzInstallment,
+                  nextLoanInterestValidation.parsedSteps,
+                ),
+              )
+            : currentState.result,
+      };
+    });
+  }
+
+  function handleAddLoanInterestStep() {
+    setState((currentState) => {
+      const lastStep = currentState.loanInterestSteps[currentState.loanInterestSteps.length - 1];
+      const lastFromYear = parseNumber(String(lastStep?.fromYear ?? "10")) ?? 10;
+      const newStep = {
+        fromYear: String(lastStep ? lastFromYear + 1 : 11),
+        rate: lastStep?.rate ?? currentState.formValues.loanInterestRate ?? "4.0",
+      };
+      const nextSteps = [...currentState.loanInterestSteps, newStep];
+      const nextValidation = validateFormValues(
+        getEffectiveFormValues(
+          currentState.formValues,
+          currentState.includeRealEstate,
+          currentState.includeDistributions,
+        ),
+        currentState.bulletLoan,
+      );
+      const nextTaxValidation = validatePersonalTaxSteps(currentState.personalTaxSteps);
+      const nextLoanInterestValidation = validateLoanInterestSteps(nextSteps);
+      return {
+        ...currentState,
+        loanInterestSteps: nextSteps,
+        result:
+          nextValidation.input && nextTaxValidation.parsedSteps && nextLoanInterestValidation.parsedSteps
+            ? calculateProjection(
+                createProjectionInput(
+                  nextValidation.input,
+                  getRelationshipOption(currentState.relationshipId),
+                  currentState.surplusToRepayment,
+                  nextTaxValidation.parsedSteps,
+                  currentState.includeRealEstate ? currentState.comparePaysRealEstateTax : false,
+                  currentState.bulletLoan,
+                  currentState.lenderIsTenant,
+                  currentState.tenantRentFromExternalFunds,
+                  validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
+                  currentState.bulletLoanReinvest,
+                  currentState.founderPaysSetupCost,
+                  currentState.donorCount,
+                  currentState.erbersatzInstallment,
+                  nextLoanInterestValidation.parsedSteps,
+                ),
+              )
+            : currentState.result,
+      };
+    });
+  }
+
+  function handleRemoveLoanInterestStep(index) {
+    setState((currentState) => {
+      const nextSteps = currentState.loanInterestSteps.filter((_, i) => i !== index);
+      const nextValidation = validateFormValues(
+        getEffectiveFormValues(
+          currentState.formValues,
+          currentState.includeRealEstate,
+          currentState.includeDistributions,
+        ),
+        currentState.bulletLoan,
+      );
+      const nextTaxValidation = validatePersonalTaxSteps(currentState.personalTaxSteps);
+      const nextLoanInterestValidation = validateLoanInterestSteps(nextSteps);
+      return {
+        ...currentState,
+        loanInterestSteps: nextSteps,
+        result:
+          nextValidation.input && nextTaxValidation.parsedSteps && nextLoanInterestValidation.parsedSteps
+            ? calculateProjection(
+                createProjectionInput(
+                  nextValidation.input,
+                  getRelationshipOption(currentState.relationshipId),
+                  currentState.surplusToRepayment,
+                  nextTaxValidation.parsedSteps,
+                  currentState.includeRealEstate ? currentState.comparePaysRealEstateTax : false,
+                  currentState.bulletLoan,
+                  currentState.lenderIsTenant,
+                  currentState.tenantRentFromExternalFunds,
+                  validateMaintenanceEvents(currentState.maintenanceEvents).parsedEvents,
+                  currentState.bulletLoanReinvest,
+                  currentState.founderPaysSetupCost,
+                  currentState.donorCount,
+                  currentState.erbersatzInstallment,
+                  nextLoanInterestValidation.parsedSteps,
+                ),
+              )
+            : currentState.result,
       };
     });
   }
@@ -1388,6 +1544,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1425,6 +1582,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1459,6 +1617,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1489,6 +1648,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1551,6 +1711,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1582,6 +1743,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -1615,6 +1777,7 @@ export default function Home() {
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
+                validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
               ),
             )
           : currentState.result,
@@ -2234,8 +2397,75 @@ export default function Home() {
               + Periode hinzufügen
             </button>
           </div>
+          <div className={styles.taxStepsSection}>
+            <span className={styles.fieldLabel}>
+              Optionale Zinssatz-Staffel für Anschlussfinanzierung (%)
+            </span>
+            <p className={styles.hint}>
+              Ohne Einträge gilt dauerhaft der Basis-Darlehenszinssatz. Mit Einträgen gilt ab dem
+              jeweiligen Jahr der angegebene Anschlusszins.
+            </p>
+            {loanInterestSteps.map((step, index) => {
+              const isInvalidStep = loanInterestStepsValidation.invalidIndices.includes(index);
+              return (
+                <div key={index} className={styles.taxStepRow}>
+                  <div className={styles.taxStepField}>
+                    <label htmlFor={`loanInterestStepFrom_${index}`} className={styles.taxStepLabel}>
+                      Ab Jahr
+                    </label>
+                    <input
+                      id={`loanInterestStepFrom_${index}`}
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={step.fromYear}
+                      onChange={(event) =>
+                        handleLoanInterestStepChange(index, "fromYear", event.target.value)
+                      }
+                      className={`${styles.fieldInput} ${isInvalidStep ? styles.fieldInputInvalid : ""}`.trim()}
+                      aria-invalid={isInvalidStep}
+                      required
+                    />
+                  </div>
+                  <div className={styles.taxStepField}>
+                    <label htmlFor={`loanInterestStepRate_${index}`} className={styles.taxStepLabel}>
+                      Zinssatz (% p.a.)
+                    </label>
+                    <input
+                      id={`loanInterestStepRate_${index}`}
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      value={step.rate}
+                      onChange={(event) =>
+                        handleLoanInterestStepChange(index, "rate", event.target.value)
+                      }
+                      className={`${styles.fieldInput} ${isInvalidStep ? styles.fieldInputInvalid : ""}`.trim()}
+                      aria-invalid={isInvalidStep}
+                      required
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveLoanInterestStep(index)}
+                    className={styles.taxStepRemoveButton}
+                  >
+                    Entfernen
+                  </button>
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              onClick={handleAddLoanInterestStep}
+              className={styles.taxStepAddButton}
+            >
+              + Zinsperiode hinzufügen
+            </button>
+          </div>
           <p className={styles.hint}>Leere oder ungültige Eingaben werden rot markiert.</p>
-          {hasInvalidFields || hasInvalidTaxSteps ? (
+          {hasInvalidFields || hasInvalidTaxSteps || hasInvalidLoanInterestSteps ? (
             <div className={styles.validationMessage}>
               <p>
                 Bitte korrigieren Sie die rot markierten Eingaben. Bis dahin bleiben

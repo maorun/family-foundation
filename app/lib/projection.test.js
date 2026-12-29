@@ -19,6 +19,7 @@ import {
   getRelationshipOption,
   parseQueryParams,
   validateFormValues,
+  validateLoanInterestSteps,
   validateMaintenanceEvents,
   validatePersonalTaxSteps,
 } from "./projection";
@@ -1359,5 +1360,54 @@ describe("Gewerbesteuer option", () => {
       gewStRow.guvGewStAmount,
       6,
     );
+  });
+});
+
+describe("loanInterestSteps", () => {
+  it("updates loan interest and lender taxable interest from year 11 onward with loanInterestSteps", () => {
+    const baseValues = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        loanAmount: "400000",
+        loanInterestRate: "3",
+        loanRepaymentRate: "0",
+        saverAllowance: "0",
+        projectionYears: "15",
+      },
+      false,
+      false,
+    );
+    const interestValidation = validateLoanInterestSteps([{ fromYear: "11", rate: "6" }]);
+    expect(interestValidation.parsedSteps).toEqual([{ fromYear: 11, rate: 0.06 }]);
+
+    const res = calculateProjection(
+      createProjectionInput(
+        validateFormValues(baseValues, false).input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        [{ fromYear: 1, rate: 0.42 }],
+        false,
+        false,
+        false,
+        false,
+        [],
+        false,
+        false,
+        1,
+        true,
+        interestValidation.parsedSteps,
+      ),
+    );
+
+    const year10 = res.rows[10];
+    const year11 = res.rows[11];
+
+    expect(year10.guvInterest).toBeCloseTo(12000, 2);
+    expect(year10.personGuvInterest).toBeCloseTo(12000, 2);
+    expect(year10.personGuvTax).toBeCloseTo(12000 * 0.42, 2);
+
+    expect(year11.guvInterest).toBeCloseTo(24000, 2);
+    expect(year11.personGuvInterest).toBeCloseTo(24000, 2);
+    expect(year11.personGuvTax).toBeCloseTo(24000 * 0.42, 2);
   });
 });

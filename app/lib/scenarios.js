@@ -6,6 +6,7 @@ import {
 } from "./constants";
 import {
   validateFormValues,
+  validateLoanInterestSteps,
   validateMaintenanceEvents,
   validatePersonalTaxSteps,
 } from "./validation";
@@ -19,6 +20,9 @@ export function normalizeConfig(rawConfig = {}) {
   const personalTaxSteps = Array.isArray(safeConfig.personalTaxSteps)
     ? safeConfig.personalTaxSteps
     : DEFAULT_PERSONAL_TAX_STEPS;
+  const loanInterestSteps = Array.isArray(safeConfig.loanInterestSteps)
+    ? safeConfig.loanInterestSteps
+    : [];
   const maintenanceEvents = Array.isArray(safeConfig.maintenanceEvents)
     ? safeConfig.maintenanceEvents.map((evt) =>
         evt?.type === "afa" ? { ...evt, type: "spread", spreadYears: "5" } : evt,
@@ -42,6 +46,7 @@ export function normalizeConfig(rawConfig = {}) {
     comparePaysRealEstateTax: Boolean(safeConfig.comparePaysRealEstateTax ?? false),
     bundesland: safeConfig.bundesland ?? null,
     personalTaxSteps,
+    loanInterestSteps,
     selectedOverviewYear: safeConfig.selectedOverviewYear ?? "all",
     includeRealEstate: Boolean(safeConfig.includeRealEstate ?? false),
     includeDistributions: Boolean(safeConfig.includeDistributions ?? false),
@@ -72,6 +77,11 @@ function validateNormalizedConfig(config) {
   const taxValidation = validatePersonalTaxSteps(config.personalTaxSteps);
   if (!taxValidation.parsedSteps) {
     return "Ungültige Einkommensteuer-Stufen";
+  }
+
+  const loanInterestValidation = validateLoanInterestSteps(config.loanInterestSteps);
+  if (!loanInterestValidation.parsedSteps) {
+    return "Ungültige Darlehenszins-Stufen";
   }
 
   const maintenanceValidation = validateMaintenanceEvents(config.maintenanceEvents);

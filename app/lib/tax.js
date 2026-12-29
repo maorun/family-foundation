@@ -53,6 +53,18 @@ export function getPersonalTaxRateForYear(personalTaxSteps, year) {
   return personalTaxSteps[0].rate;
 }
 
+export function getLoanInterestRateForYear(baseRate, loanInterestSteps, year) {
+  if (!loanInterestSteps || loanInterestSteps.length === 0) {
+    return baseRate;
+  }
+  for (let i = loanInterestSteps.length - 1; i >= 0; i--) {
+    if (loanInterestSteps[i].fromYear <= year) {
+      return loanInterestSteps[i].rate;
+    }
+  }
+  return baseRate;
+}
+
 export function computePropertyExitComparison({
   salePrice,
   foundationBookValue,

@@ -31,15 +31,6 @@ No open entry.
 
 ## Priority 4
 
-### Print-friendly PDF report stylesheet (`@media print`)
-
-- **Rank:** Feature model. Total 20/40 (use 7, tax 0, harmony 5, safety 8). Effort S. Estimate.
-- **Area:** feature, export, ui.
-- **Code:** `app/page.module.css`, `app/globals.css`, `app/page.js`.
-- **Problem:** Printing the page or saving as PDF from the browser includes interactive form controls, buttons, and wide tables that clip at page edges.
-- **Goal:** Add `@media print` styles and a print action button that hide interactive controls and format KPIs, charts, and the yearly table cleanly for A4 printing.
-- **Acceptance test:** Print preview hides interactive buttons and renders the overview table without horizontal clipping.
-
 ### Shareable URL hash for scenario parameters
 
 - **Rank:** Feature model. Total 20/40 (use 7, tax 0, harmony 6, safety 7). Effort S. Estimate.

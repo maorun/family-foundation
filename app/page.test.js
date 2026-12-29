@@ -60,4 +60,12 @@ describe("Home UI integration", () => {
       expect(stored.scenarios.some((s) => s.name === "Mein Test-Szenario")).toBe(true);
     });
   });
+
+  it("triggers window.print when Druckansicht / PDF button is clicked", () => {
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
+    render(React.createElement(Home));
+    fireEvent.click(screen.getByRole("button", { name: "Druckansicht / PDF" }));
+    expect(printSpy).toHaveBeenCalledTimes(1);
+    printSpy.mockRestore();
+  });
 });

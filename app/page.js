@@ -757,7 +757,7 @@ export default function Home() {
     }));
 
     const yTicks = Array.from({ length: CHART_Y_TICK_COUNT }, (_, index) => {
-      const ratio = CHART_Y_TICK_COUNT === 1 ? 0 : index / (CHART_Y_TICK_COUNT - 1);
+      const ratio = index / Math.max(1, CHART_Y_TICK_COUNT - 1);
       const value = maxValue - valueRange * ratio;
       return {
         value,
@@ -1572,7 +1572,30 @@ export default function Home() {
   }
 
   function handleExportScenariosJson() {
-    const json = exportScenariosToJson(scenarios, toScenarioConfig(state));
+    const json = exportScenariosToJson(
+      scenarios,
+      toScenarioConfig({
+        formValues,
+        relationshipId,
+        donorCount,
+        erbersatzInstallment,
+        surplusToRepayment,
+        comparePaysRealEstateTax,
+        bundesland,
+        personalTaxSteps,
+        selectedOverviewYear,
+        includeRealEstate,
+        includeDistributions,
+        compareType,
+        bulletLoan,
+        bulletLoanShowReturn,
+        bulletLoanReinvest,
+        lenderIsTenant,
+        tenantRentFromExternalFunds,
+        founderPaysSetupCost,
+        maintenanceEvents,
+      }),
+    );
     const blob = new Blob([json], { type: "application/json;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");

@@ -29,15 +29,6 @@ No open entry.
 
 ## Priority 3
 
-### Type-check JavaScript files with `tsconfig.json` (`checkJs`)
-
-- **Rank:** Maintenance model. Total 24/40 (reach 8, safety 7, speed 5, unblocks 4). Effort M. Estimate.
-- **Area:** tech-debt, ci, testing.
-- **Code:** new `tsconfig.json`, `package.json` (`typecheck` script), `.github/workflows/ci.yml`, `app/lib/projection.js`.
-- **Problem:** The repository uses plain JavaScript without static type checking. Refactors to `calculateProjection` inputs and result objects can introduce silent `undefined` errors.
-- **Goal:** Add `tsconfig.json` with `allowJs: true` and `checkJs: true`, add JSDoc type annotations for core projection types, and run `npm run typecheck` in CI.
-- **Acceptance test:** `npm run typecheck` exits with code 0 and `.github/workflows/ci.yml` executes it.
-
 ### Real vs. nominal (inflation-adjusted) wealth toggle
 
 - **Rank:** Feature model. Total 23/40 (use 8, tax 1, harmony 7, safety 7). Effort S. Estimate.

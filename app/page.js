@@ -24,6 +24,7 @@ import {
   KST_RATE,
   RELATIONSHIP_OPTIONS,
   SOLZ_ON_KST,
+  adjustForInflation,
   calculateProjection,
   createProjectionInput,
   createSvgLinePath,
@@ -242,6 +243,7 @@ export default function Home() {
   const scenarioFileInputRef = useRef(null);
   const [scenarioImportNotice, setScenarioImportNotice] = useState(null);
   const [compareScenarioName, setCompareScenarioName] = useState("");
+  const [showRealValues, setShowRealValues] = useState(false);
 
   const activeScenarioMetrics = useMemo(
     () => extractScenarioMetrics(result, compareType, includeRealEstate),
@@ -574,19 +576,35 @@ export default function Home() {
         : `Liquiditätsüberschuss ${formatCurrency(firstYear.foundationCashFlow)}`,
     },
     {
-      title: `Stiftung: Nettovermögen Jahr ${result.input.projectionYears}`,
-      value: formatCurrency(lastYear.foundationWealth),
+      title: `Stiftung: Nettovermögen Jahr ${result.input.projectionYears}${showRealValues ? " (real)" : ""}`,
+      value: formatCurrency(
+        showRealValues
+          ? adjustForInflation(lastYear.foundationWealth, lastYear.year, result.input.inflationRate)
+          : lastYear.foundationWealth,
+      ),
       detail: `Restdarlehen ${formatCurrency(lastYear.remainingLoan)}`,
     },
     {
-      title: `Person: Vermögensposition Jahr ${result.input.projectionYears}`,
-      value: formatCurrency(lastYear.personAssetPosition),
+      title: `Person: Vermögensposition Jahr ${result.input.projectionYears}${showRealValues ? " (real)" : ""}`,
+      value: formatCurrency(
+        showRealValues
+          ? adjustForInflation(lastYear.personAssetPosition, lastYear.year, result.input.inflationRate)
+          : lastYear.personAssetPosition,
+      ),
       detail: `Persönlicher Steuersatz ${formatPercent(lastYear.personalTaxRate * 100)}, Sparerpauschbetrag ${formatCurrency(result.input.saverAllowance)}, ETF-Rendite ${formatPercent(result.input.etfReturnRate * 100)}, ETF-Steuer ${formatPercent(result.input.privateEtfTaxRate * 100)}, Teilfreistellung ${formatPercent(result.input.privateEtfPartialExemptionRate * 100)}`,
       loanOnly: true,
     },
     {
-      title: `Vergleichsvermögen Jahr ${result.input.projectionYears} (${compareScenarioLabel})`,
-      value: formatCurrency(getActiveCompareWealth(lastYear, compareType, includeRealEstate)),
+      title: `Vergleichsvermögen Jahr ${result.input.projectionYears} (${compareScenarioLabel})${showRealValues ? " (real)" : ""}`,
+      value: formatCurrency(
+        showRealValues
+          ? adjustForInflation(
+              getActiveCompareWealth(lastYear, compareType, includeRealEstate),
+              lastYear.year,
+              result.input.inflationRate,
+            )
+          : getActiveCompareWealth(lastYear, compareType, includeRealEstate),
+      ),
       detail: !includeRealEstate
         ? `Ohne Stiftung, Kapital direkt in ETF investiert (${formatPercent(result.input.etfReturnRate * 100)}; ETF-Steuer ${formatPercent(result.input.privateEtfTaxRate * 100)}; Teilfreistellung ${formatPercent(result.input.privateEtfPartialExemptionRate * 100)}; Sparerpauschbetrag ${formatCurrency(result.input.saverAllowance)})`
         : compareType === "etfOnly"
@@ -694,6 +712,7 @@ export default function Home() {
 
     const compareSeriesLabel = `Vergleich: ${compareScenarioLabel} (ohne Stiftung)`;
 
+    const effectiveInflationRate = showRealValues ? result.input.inflationRate : 0;
     const allSeries = [
       {
         id: "foundation",
@@ -701,7 +720,7 @@ export default function Home() {
         color: "#2563eb",
         values: result.rows.map((row) => ({
           year: row.year,
-          value: row.foundationWealth,
+          value: adjustForInflation(row.foundationWealth, row.year, effectiveInflationRate),
         })),
       },
       {
@@ -710,7 +729,7 @@ export default function Home() {
         color: "#0f766e",
         values: result.rows.map((row) => ({
           year: row.year,
-          value: row.personAssetPosition,
+          value: adjustForInflation(row.personAssetPosition, row.year, effectiveInflationRate),
         })),
         loanOnly: true,
       },
@@ -720,7 +739,11 @@ export default function Home() {
         color: "#7c3aed",
         values: result.rows.map((row) => ({
           year: row.year,
-          value: row.foundationWealth + row.personAssetPosition,
+          value: adjustForInflation(
+            row.foundationWealth + row.personAssetPosition,
+            row.year,
+            effectiveInflationRate,
+          ),
         })),
         loanOnly: true,
       },
@@ -730,7 +753,11 @@ export default function Home() {
         color: "#ea580c",
         values: result.rows.map((row) => ({
           year: row.year,
-          value: getActiveCompareWealth(row, compareType, includeRealEstate),
+          value: adjustForInflation(
+            getActiveCompareWealth(row, compareType, includeRealEstate),
+            row.year,
+            effectiveInflationRate,
+          ),
         })),
       },
     ];
@@ -798,7 +825,7 @@ export default function Home() {
       xTicks,
       breakEven,
     };
-  }, [result.rows, result.input.loanAmount, includeRealEstate, compareType, compareScenarioLabel]);
+  }, [result.rows, result.input.loanAmount, result.input.inflationRate, includeRealEstate, compareType, compareScenarioLabel, showRealValues]);
 
   function handleFieldChange(fieldId, value) {
     setState((currentState) => {
@@ -2428,7 +2455,11 @@ export default function Home() {
           sensitivityScenarios={sensitivityScenarios}
         />
 
-        <WealthChartPanel wealthChart={wealthChart} />
+        <WealthChartPanel
+          wealthChart={wealthChart}
+          showRealValues={showRealValues}
+          onToggleRealValues={setShowRealValues}
+        />
 
         <section className={styles.panel}>
           <h2>Jahresübersicht</h2>

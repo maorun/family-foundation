@@ -35,3 +35,10 @@ export function createSvgLinePath(points) {
     )
     .join(" ");
 }
+
+export function adjustForInflation(value, year, inflationRate) {
+  if (!inflationRate || year <= 0) {
+    return value;
+  }
+  return value / Math.pow(1 + inflationRate, year);
+}

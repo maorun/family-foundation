@@ -5,6 +5,7 @@ import {
   DEFAULT_PERSONAL_TAX_STEPS,
   DEFAULT_RELATIONSHIP_ID,
   FIELD_DEFINITIONS,
+  adjustForInflation,
   applyEtfYear,
   calculateGiftTaxByBrackets,
   calculateProjection,
@@ -1225,5 +1226,16 @@ describe("Spekulationsfrist comparison (§ 23 EStG)", () => {
     expect(exit.exitYear).toBe(5);
     expect(exit.isPrivateTaxFree).toBe(false);
     expect(exit.privateCapitalGainsTax).toBeGreaterThan(0);
+  });
+});
+
+describe("adjustForInflation (real vs nominal)", () => {
+  it("discounts nominal wealth by (1 + inflationRate)^year for positive years", () => {
+    expect(adjustForInflation(100_000, 0, 0.02)).toBe(100_000);
+    expect(adjustForInflation(100_000, 10, 0)).toBe(100_000);
+    expect(adjustForInflation(121_899.44, 10, 0.02)).toBeCloseTo(
+      121_899.44 / Math.pow(1.02, 10),
+      6,
+    );
   });
 });

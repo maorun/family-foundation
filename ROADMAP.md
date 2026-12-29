@@ -29,15 +29,6 @@ No open entry.
 
 ## Priority 3
 
-### Real vs. nominal (inflation-adjusted) wealth toggle
-
-- **Rank:** Feature model. Total 23/40 (use 8, tax 1, harmony 7, safety 7). Effort S. Estimate.
-- **Area:** feature, chart, ui.
-- **Code:** `app/page.js` (`calculateResultFromConfig`, chart and table rendering), `app/lib/projection.js`.
-- **Problem:** Charts and yearly overview rows show nominal euro values only. Over 30 or more years, nominal totals hide real purchasing power.
-- **Goal:** Add a toggle between nominal values and inflation-adjusted real values (discounted by `inflationRate`) for the wealth chart and KPI cards.
-- **Acceptance test:** `app/lib/projection.test.js` checks that real wealth in year `n` equals nominal wealth divided by `(1 + inflationRate) ^ n`.
-
 ### Church tax (Kirchensteuer) on private capital gains and distributions
 
 - **Rank:** Feature model. Total 23/40 (use 5, tax 8, harmony 6, safety 4). Effort S. Estimate.

@@ -2363,6 +2363,43 @@ export default function Home() {
           compareMetrics={compareScenarioMetricsResult}
         />
 
+        {result.propertyExitComparison && (
+          <section className={styles.panel}>
+            <h2>Immobilien-Verkaufsvergleich (§ 23 EStG) – Jahr {result.propertyExitComparison.exitYear}</h2>
+            <p className={styles.hint}>
+              {result.propertyExitComparison.isPrivateTaxFree
+                ? "Nach Ablauf der 10-jährigen Spekulationsfrist ist der private Veräußerungsgewinn steuerfrei (§ 23 EStG), während in der Stiftung KSt + SolZ auf den Gewinn über dem Buchwert anfallen."
+                : "Innerhalb der 10-jährigen Spekulationsfrist unterliegt auch der private Veräußerungsgewinn der Einkommensteuer."}
+            </p>
+            <div className={styles.cards}>
+              <article className={styles.card}>
+                <h3 className={styles.cardTitle}>Nettoerlös Stiftung</h3>
+                <div className={styles.value}>
+                  {formatCurrency(result.propertyExitComparison.foundationNetProceeds)}
+                </div>
+                <div>
+                  Verkaufspreis {formatCurrency(result.propertyExitComparison.salePrice)} − Steuer{" "}
+                  {formatCurrency(result.propertyExitComparison.foundationCapitalGainsTax)} (Buchwert{" "}
+                  {formatCurrency(result.propertyExitComparison.foundationBookValue)})
+                </div>
+              </article>
+              <article className={styles.card}>
+                <h3 className={styles.cardTitle}>Nettoerlös Privat (§ 23 EStG)</h3>
+                <div className={styles.value}>
+                  {formatCurrency(result.propertyExitComparison.privateNetProceeds)}
+                </div>
+                <div>
+                  Steuer:{" "}
+                  {formatCurrency(result.propertyExitComparison.privateCapitalGainsTax)}{" "}
+                  {result.propertyExitComparison.isPrivateTaxFree
+                    ? "(steuerfrei nach 10 Jahren)"
+                    : "(innerhalb Spekulationsfrist)"}
+                </div>
+              </article>
+            </div>
+          </section>
+        )}
+
         <SensitivityPanel
           projectionYears={result.input.projectionYears}
           sensitivityScenarios={sensitivityScenarios}

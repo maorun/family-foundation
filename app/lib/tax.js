@@ -1,4 +1,4 @@
-import { GIFT_TAX_BRACKETS, RELATIONSHIP_OPTIONS } from "./constants";
+import { GIFT_TAX_BRACKETS, KST_COMBINED_RATE, RELATIONSHIP_OPTIONS } from "./constants";
 
 /**
  * Berechnet die Schenkung-/Erbschaftsteuer nach dem Stufentarif des § 19 Abs. 1 ErbStG
@@ -51,4 +51,37 @@ export function getPersonalTaxRateForYear(personalTaxSteps, year) {
     }
   }
   return personalTaxSteps[0].rate;
+}
+
+export function computePropertyExitComparison({
+  salePrice,
+  foundationBookValue,
+  privateBookValue,
+  exitYear,
+  personalTaxRate,
+  kstRate = KST_COMBINED_RATE,
+}) {
+  const isPrivateTaxFree = exitYear > 10;
+  const foundationGain = Math.max(0, salePrice - foundationBookValue);
+  const foundationCapitalGainsTax = foundationGain * kstRate;
+  const foundationNetProceeds = salePrice - foundationCapitalGainsTax;
+
+  const privateGain = Math.max(0, salePrice - privateBookValue);
+  const privateCapitalGainsTax = isPrivateTaxFree ? 0 : privateGain * personalTaxRate;
+  const privateNetProceeds = salePrice - privateCapitalGainsTax;
+
+  return {
+    salePrice,
+    exitYear,
+    isPrivateTaxFree,
+    foundationBookValue,
+    privateBookValue,
+    foundationGain,
+    foundationCapitalGainsTax,
+    foundationNetProceeds,
+    privateGain,
+    privateCapitalGainsTax,
+    privateNetProceeds,
+    netProceedsAdvantageFoundation: foundationNetProceeds - privateNetProceeds,
+  };
 }

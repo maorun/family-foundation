@@ -29,15 +29,6 @@ No open entry.
 
 ## Priority 3
 
-### Spekulationsfrist comparison for private real-estate exit (§ 23 EStG)
-
-- **Rank:** Feature model. Total 24/40 (use 6, tax 8, harmony 6, safety 4). Effort M. Estimate.
-- **Area:** feature, real-estate, tax.
-- **Code:** `app/lib/projection.js` (`calculateProjection`), `app/page.js`.
-- **Problem:** The comparison does not show the tax difference when selling a private property tax-free after 10 years (§ 23 EStG) versus selling inside the foundation, where gains remain subject to KSt.
-- **Goal:** Add an optional property exit year to compare after-tax sale proceeds for private ownership and foundation ownership.
-- **Acceptance test:** `app/lib/projection.test.js` checks that a private property sale in year 11 incurs 0 € capital gains tax while a foundation sale taxes the gain above book value.
-
 ### Type-check JavaScript files with `tsconfig.json` (`checkJs`)
 
 - **Rank:** Maintenance model. Total 24/40 (reach 8, safety 7, speed 5, unblocks 4). Effort M. Estimate.

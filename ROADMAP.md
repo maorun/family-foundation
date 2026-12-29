@@ -29,15 +29,6 @@ No open entry.
 
 ## Priority 3
 
-### Break-even year indicator for foundation vs. private wealth
-
-- **Rank:** Feature model. Total 22/40 (use 7, tax 2, harmony 7, safety 6). Effort S. Estimate.
-- **Area:** feature, chart, ui.
-- **Code:** `app/page.js` (`calculateOutcomeDelta`), `app/lib/projection.js`.
-- **Problem:** Users must inspect the yearly table manually to find the first year when the foundation overtakes the private comparison scenario after setup and gift tax costs.
-- **Goal:** Compute the break-even year, show it in the summary KPIs, and mark it on the wealth comparison SVG chart.
-- **Acceptance test:** `app/lib/projection.test.js` checks the break-even year for an early crossover, a late crossover, and no crossover within the projection horizon.
-
 ### 2D sensitivity matrix (ETF return vs. loan interest rate)
 
 - **Rank:** Feature model. Total 21/40 (use 7, tax 2, harmony 6, safety 6). Effort M. Estimate.

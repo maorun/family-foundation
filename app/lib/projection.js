@@ -979,6 +979,23 @@ export function calculateProjection(input) {
   };
 }
 
+export function calculateBreakEvenYear(rows, compareType = "rental", includeRealEstate = false) {
+  if (!Array.isArray(rows) || rows.length <= 1) return null;
+  for (let i = 1; i < rows.length; i += 1) {
+    const row = rows[i];
+    const compareWealth =
+      !includeRealEstate || compareType === "etfOnly"
+        ? row.etfOnlyWealth
+        : compareType === "selfUse"
+          ? row.selfUseWealth
+          : row.compareWealth;
+    if (row.foundationWealth + row.personAssetPosition >= compareWealth) {
+      return { year: row.year, index: i };
+    }
+  }
+  return null;
+}
+
 export const DEFAULT_RESULT = calculateProjection({
   ...createProjectionInput(
     validateFormValues(getEffectiveFormValues(DEFAULT_FORM_VALUES, false), false).input,

@@ -35,15 +35,6 @@ No open entry.
 
 ## Priority 5
 
-### Offline status indicator and PWA update prompt
-
-- **Rank:** Feature model. Total 14/40 (use 4, tax 0, harmony 4, safety 6). Effort S. Estimate.
-- **Area:** pwa, ui.
-- **Code:** `app/page.js` (`ServiceWorkerRegistration`), `public/sw.js`.
-- **Problem:** Users who install the PWA see no indicator when offline or when a new service worker version is waiting to activate.
-- **Goal:** Show a subtle offline badge when `navigator.onLine` is false and a reload prompt when an updated service worker enters the `waiting` state.
-- **Acceptance test:** A UI test with mocked `navigator.onLine` and service worker events checks that both indicators render and dismiss cleanly.
-
 ### End-to-end smoke test with Playwright
 
 - **Rank:** Maintenance model. Total 13/40 (reach 4, safety 6, speed 2, unblocks 1). Effort M. Estimate.

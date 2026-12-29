@@ -97,4 +97,46 @@ describe("Home UI integration", () => {
     expect(screen.getByLabelText(/Stiftungskapital bei Gründung/i)).toHaveValue(150000);
     expect(screen.queryByLabelText(/Monatliche Miete/i)).not.toBeInTheDocument();
   });
+
+  it("renders and dismisses offline badge and PWA update prompt", async () => {
+    const originalOnLine = navigator.onLine;
+    const originalServiceWorker = navigator.serviceWorker;
+    const waitingWorker = { postMessage: vi.fn() };
+
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      value: false,
+    });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        register: vi.fn().mockResolvedValue({
+          waiting: waitingWorker,
+          addEventListener: vi.fn(),
+        }),
+      },
+    });
+
+    try {
+      render(React.createElement(Home));
+
+      expect(await screen.findByText(/Offline-Modus – Berechnungen laufen lokal/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Neue Version verfügbar\./i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Offline-Hinweis schließen" }));
+      expect(screen.queryByText(/Offline-Modus – Berechnungen laufen lokal/i)).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Update-Hinweis schließen" }));
+      expect(screen.queryByText(/Neue Version verfügbar\./i)).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, "onLine", {
+        configurable: true,
+        value: originalOnLine,
+      });
+      Object.defineProperty(navigator, "serviceWorker", {
+        configurable: true,
+        value: originalServiceWorker,
+      });
+    }
+  });
 });

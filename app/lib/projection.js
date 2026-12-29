@@ -215,6 +215,7 @@ export function calculateProjection(input) {
       personCumulativeGrossInterest: 0,
       personCumulativeInterestTax: 0,
       guvKstAmount: 0,
+      guvGewStAmount: 0,
       guvKstBase: 0,
       guvKstUsedCarryforward: 0,
       guvLossCarryforward: 0,
@@ -452,15 +453,18 @@ export function calculateProjection(input) {
     }
 
     // Körperschaftsteuer (KSt 15 % + SolZ 5,5 %) mit Verlustvortrag (§ 10d EStG i.V.m. § 8 KStG)
+    // sowie optionale Gewerbesteuer (3,5 % Steuermesszahl × Hebesatz)
     let kstUsedCarryforward = 0;
     let kstBase = 0;
     let kstAmount = 0;
+    let gewStAmount = 0;
     if (taxableResult >= 0) {
       kstUsedCarryforward = Math.min(taxLossCarryforward, taxableResult);
       kstBase = taxableResult - kstUsedCarryforward;
       taxLossCarryforward -= kstUsedCarryforward;
       kstAmount = kstBase * KST_COMBINED_RATE;
-      foundationCash -= kstAmount;
+      gewStAmount = kstBase * (input.gewerbesteuerRate ?? 0);
+      foundationCash -= kstAmount + gewStAmount;
     } else {
       taxLossCarryforward += Math.abs(taxableResult);
     }
@@ -852,6 +856,7 @@ export function calculateProjection(input) {
       guvMaintenanceEtfSaleTax: maintenanceEtfSaleTax,
       guvMaintenanceEtfSaleNet: maintenanceEtfSaleNet,
       guvKstAmount: kstAmount,
+      guvGewStAmount: gewStAmount,
       guvKstBase: kstBase,
       guvKstUsedCarryforward: kstUsedCarryforward,
       guvLossCarryforward: taxLossCarryforward,

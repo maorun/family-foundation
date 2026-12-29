@@ -120,6 +120,15 @@ export const FIELD_DEFINITIONS = [
     realEstate: true,
   },
   {
+    id: "gewerbesteuerHebesatz",
+    label: "Gewerbesteuer-Hebesatz (%) (0 = erweiterte Kürzung § 9 Nr. 1 GewStG)",
+    min: 0,
+    max: 900,
+    step: "10",
+    defaultValue: 0,
+    realEstate: true,
+  },
+  {
     id: "etfReturnRate",
     label: "ETF-Rendite p.a. (%)",
     min: 0,
@@ -330,6 +339,7 @@ export const ETF_VORABPAUSCHALE_BASIS_FACTOR = 0.7; // 70 % gem. § 18 Abs. 3 In
 export const KST_RATE = 0.15;
 export const SOLZ_ON_KST = 0.055; // Solidaritätszuschlag auf KSt
 export const KST_COMBINED_RATE = KST_RATE * (1 + SOLZ_ON_KST); // 15,825 %
+export const GEWERBESTEUER_MESSZAHL = 0.035; // 3,5 % gem. § 11 Abs. 2 GewStG
 
 export const BUNDESLAENDER = [
   { name: "Baden-Württemberg", rate: 5.0 },

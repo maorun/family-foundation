@@ -1411,3 +1411,14 @@ describe("loanInterestSteps", () => {
     expect(year11.personGuvTax).toBeCloseTo(24000 * 0.42, 2);
   });
 });
+
+describe("FIELD_DEFINITIONS helpText", () => {
+  it("ensures every defined helpText in FIELD_DEFINITIONS is a non-empty string", () => {
+    const fieldsWithHelp = FIELD_DEFINITIONS.filter((field) => field.helpText !== undefined);
+    expect(fieldsWithHelp.length).toBeGreaterThan(0);
+    for (const field of fieldsWithHelp) {
+      expect(typeof field.helpText).toBe("string");
+      expect(field.helpText.trim().length).toBeGreaterThan(0);
+    }
+  });
+});

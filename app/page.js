@@ -68,27 +68,6 @@ const STORAGE_KEY_V1 = "familienstiftung-rechner-v1";
 // v2 stores a versioned payload: { version, current, scenarios }.
 const STORAGE_KEY_V2 = "familienstiftung-rechner-v2";
 const STORAGE_VERSION = 2;
-const FIELD_HELP_TEXT_BY_ID = {
-  foundationSetupCost:
-    "Einmalige Kosten für die Stiftungsgründung, z. B. Notar, Behörden und erforderliche Kapitalbindung.",
-  foundationEtfTaxRate:
-    "Steuersatz auf die steuerpflichtigen ETF-Erträge der Stiftung.",
-  foundationEtfPartialExemption:
-    "Steuerfreie Teilfreistellung (§ 20 InvStG) für Stiftungs-ETFs, z. B. 80 % für Aktienfonds bei Körperschaften.",
-  privateEtfTaxRate:
-    "Steuersatz auf die steuerpflichtigen ETF-Erträge der Privatperson/Vergleichsrechnung.",
-  privateEtfPartialExemption:
-    "Steuerfreie Teilfreistellung (§ 20 InvStG) für private ETFs, z. B. 30 % für Aktienfonds, 15 % für Mischfonds.",
-  depreciationRate:
-    "Jährlicher AfA-Satz auf den abschreibungsfähigen Gebäudeanteil.",
-  realEstateTaxRate: "Grunderwerbsteuer-Satz auf den Immobilienkaufpreis.",
-  saverAllowance:
-    "Jährlicher steuerfreier Freibetrag auf Kapitalerträge der Privatperson.",
-  etfBasisInterestRate:
-    "Gesetzlicher Basiszins zur Berechnung der ETF-Vorabpauschale (Basisertrag = ETF-Wert × 70 % × Basiszins).",
-  inflationRate:
-    "Jährliche Anpassungsrate für Mieteinnahmen und Verwaltungskosten (0 = keine Anpassung, 2 = 2 % p.a. Anstieg ab Jahr 2).",
-};
 
 function calculateResultFromConfig(config) {
   const normalized = normalizeConfig(config);
@@ -2176,7 +2155,7 @@ export default function Home() {
                   <label
                     htmlFor={field.id}
                     className={styles.fieldLabel}
-                    title={FIELD_HELP_TEXT_BY_ID[field.id] ?? undefined}
+                    title={field.helpText ?? undefined}
                   >
                     {field.label}
                   </label>

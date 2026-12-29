@@ -31,14 +31,7 @@ No open entry.
 
 ## Priority 4
 
-### Move `FIELD_HELP_TEXT_BY_ID` into `FIELD_DEFINITIONS`
-
-- **Rank:** Maintenance model. Total 16/40 (reach 4, safety 4, speed 5, unblocks 3). Effort S. Estimate.
-- **Area:** tech-debt, architecture.
-- **Code:** `app/lib/projection.js` (`FIELD_DEFINITIONS`), `app/page.js` (`FIELD_HELP_TEXT_BY_ID`).
-- **Problem:** Field labels, bounds, and defaults live in `FIELD_DEFINITIONS` in `app/lib/projection.js`, while help texts live separately in `FIELD_HELP_TEXT_BY_ID` in `app/page.js`.
-- **Goal:** Move `helpText` into `FIELD_DEFINITIONS` so all field metadata lives in one source of truth.
-- **Acceptance test:** `app/lib/projection.test.js` checks that every defined `helpText` in `FIELD_DEFINITIONS` is a non-empty string.
+No open entry.
 
 ## Priority 5
 

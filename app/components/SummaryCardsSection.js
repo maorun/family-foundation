@@ -1,6 +1,13 @@
 import styles from "../page.module.css";
 
-export default function SummaryCardsSection({ cards, onExportCsv, onPrint }) {
+export default function SummaryCardsSection({
+  cards,
+  onExportCsv,
+  onExportSensitivityCsv,
+  onPrint,
+  includeCsvAssumptions = false,
+  onIncludeCsvAssumptionsChange,
+}) {
   return (
     <>
       <section className={`${styles.panel} ${styles.noPrint}`}>
@@ -9,10 +16,27 @@ export default function SummaryCardsSection({ cards, onExportCsv, onPrint }) {
           <button type="button" onClick={onExportCsv} className={styles.taxStepAddButton}>
             CSV exportieren
           </button>
+          <button
+            type="button"
+            onClick={onExportSensitivityCsv}
+            className={styles.taxStepAddButton}
+          >
+            Sensitivität (CSV)
+          </button>
           <button type="button" onClick={onPrint} className={styles.taxStepAddButton}>
             Druckansicht / PDF
           </button>
         </div>
+        {onIncludeCsvAssumptionsChange && (
+          <label className={styles.checkboxRow}>
+            <input
+              type="checkbox"
+              checked={includeCsvAssumptions}
+              onChange={(event) => onIncludeCsvAssumptionsChange(event.target.checked)}
+            />
+            <span>Eingabeparameter als Metadaten im CSV einschließen</span>
+          </label>
+        )}
       </section>
 
       <section>

@@ -68,4 +68,13 @@ describe("Home UI integration", () => {
     expect(printSpy).toHaveBeenCalledTimes(1);
     printSpy.mockRestore();
   });
+
+  it("exposes accessible name and description on the wealth SVG chart", () => {
+    render(React.createElement(Home));
+    const chart = screen.getByRole("img", {
+      name: /Zeitlicher Verlauf von Stiftungs-, Privat- und Gesamtvermögen/i,
+    });
+    expect(chart).toBeInTheDocument();
+    expect(chart.querySelector("desc")?.textContent).toMatch(/Liniendiagramm/i);
+  });
 });

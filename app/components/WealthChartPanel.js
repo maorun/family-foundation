@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import styles from "../page.module.css";
 import { createSvgLinePath, formatCurrency } from "../lib/projection";
 
@@ -6,6 +9,14 @@ export default function WealthChartPanel({
   showRealValues = false,
   onToggleRealValues,
 }) {
+  const [focusedPoint, setFocusedPoint] = useState(null);
+  const seriesSummary = wealthChart.lines
+    .map((line) => {
+      const last = line.values[line.values.length - 1];
+      return last ? `${line.label}: ${formatCurrency(last.value)} in Jahr ${last.year}` : line.label;
+    })
+    .join("; ");
+
   return (
     <section className={styles.panel}>
       <h2>Vermögensverlauf</h2>
@@ -31,8 +42,15 @@ export default function WealthChartPanel({
           viewBox={`0 0 ${wealthChart.chartWidth} ${wealthChart.chartHeight}`}
           className={styles.chart}
           role="img"
-          aria-label="Zeitlicher Verlauf von Stiftungs-, Privat- und Gesamtvermögen"
+          aria-labelledby="wealth-chart-title wealth-chart-desc"
         >
+          <title id="wealth-chart-title">
+            Zeitlicher Verlauf von Stiftungs-, Privat- und Gesamtvermögen
+          </title>
+          <desc id="wealth-chart-desc">
+            {`Liniendiagramm über den Projektionszeitraum (${showRealValues ? "reale Kaufkraft" : "nominale Werte"}). ${seriesSummary}.`}
+          </desc>
+
           {wealthChart.yTicks.map((tick) => (
             <g key={`y-${tick.y}`}>
               <line
@@ -77,6 +95,27 @@ export default function WealthChartPanel({
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
+              {line.points.map((point) => (
+                <circle
+                  key={`${line.id}-${point.year}`}
+                  cx={point.x}
+                  cy={point.y}
+                  r={focusedPoint?.id === `${line.id}-${point.year}` ? 6 : 3.5}
+                  fill={line.color}
+                  className={styles.chartPoint}
+                  tabIndex={0}
+                  aria-label={`${line.label}, Jahr ${point.year}: ${formatCurrency(point.value)}`}
+                  onFocus={() =>
+                    setFocusedPoint({
+                      id: `${line.id}-${point.year}`,
+                      label: line.label,
+                      year: point.year,
+                      value: point.value,
+                    })
+                  }
+                  onBlur={() => setFocusedPoint(null)}
+                />
+              ))}
             </g>
           ))}
 
@@ -100,6 +139,12 @@ export default function WealthChartPanel({
           )}
         </svg>
       </div>
+      {focusedPoint && (
+        <p className={styles.hint} role="status" aria-live="polite">
+          Ausgewählter Datenpunkt: {focusedPoint.label}, Jahr {focusedPoint.year} –{" "}
+          {formatCurrency(focusedPoint.value)}
+        </p>
+      )}
       <div className={styles.chartLegend}>
         {wealthChart.lines.map((line) => (
           <div key={`legend-${line.id}`} className={styles.chartLegendItem}>

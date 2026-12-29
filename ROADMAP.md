@@ -31,15 +31,6 @@ No open entry.
 
 ## Priority 4
 
-### Keyboard navigation and ARIA labels for SVG charts
-
-- **Rank:** Feature model. Total 19/40 (use 5, tax 0, harmony 6, safety 8). Effort S. Estimate.
-- **Area:** accessibility, chart, ui.
-- **Code:** `app/page.js` (SVG chart rendering), `app/page.module.css`.
-- **Problem:** The SVG wealth and cashflow charts lack `role="img"`, descriptive `aria-label` summaries, and keyboard-focusable data points for screen readers.
-- **Goal:** Add `role="img"`, `<title>`, `<desc>`, and keyboard-accessible focus markers for chart points.
-- **Acceptance test:** UI tests verify that each chart SVG has a non-empty accessible name and description.
-
 ### Gewerbesteuer option for non-exempt foundation activities
 
 - **Rank:** Feature model. Total 19/40 (use 4, tax 7, harmony 4, safety 4). Effort M. Estimate.

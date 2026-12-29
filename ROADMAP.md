@@ -35,15 +35,6 @@ No open entry.
 
 ## Priority 5
 
-### End-to-end smoke test with Playwright
-
-- **Rank:** Maintenance model. Total 13/40 (reach 4, safety 6, speed 2, unblocks 1). Effort M. Estimate.
-- **Area:** testing, ci.
-- **Code:** `package.json`, new `playwright.config.mjs`, new `e2e/smoke.spec.js`, `.github/workflows/ci.yml`.
-- **Problem:** Unit tests do not verify that the built Next.js application renders in a real browser without console errors and persists scenarios across reloads.
-- **Goal:** Add a minimal Playwright smoke test that starts the production server, toggles real-estate mode, saves a scenario, reloads, and asserts zero console errors.
-- **Acceptance test:** Running the Playwright smoke test against `npm run start` passes locally and in CI.
-
 ### Remove legacy `v1` localStorage migration
 
 - **Rank:** Maintenance model. Total 11/40 (reach 2, safety 3, speed 4, unblocks 2). Effort S. Estimate.

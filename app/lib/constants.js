@@ -312,6 +312,7 @@ export const ERBERSATZ_CYCLE_YEARS = 30;
 export const ERBERSATZ_CHILDREN = 2;
 export const ERBERSATZ_CHILD_ALLOWANCE = 400_000; // Freibetrag je Kind, Steuerklasse I
 export const ERBERSATZ_TAX_CLASS = "I"; // Steuerklasse für fiktive Kinder (§ 15 Abs. 1 Nr. 2 ErbStG)
+export const ERBERSATZ_INSTALLMENT_INTEREST_RATE = 0.055; // 5,5 % Verrentungszinssatz gem. § 24 ErbStG
 export const FOUNDATION_ETF_PARTIAL_EXEMPTION_RATE = 0.8; // 80 % gem. § 20 InvStG für körperschaftsteuerpflichtige Anleger (Aktienfonds)
 export const PRIVATE_ETF_PARTIAL_EXEMPTION_RATE = 0.3; // 30 % gem. § 20 InvStG für private Anleger (Aktienfonds)
 export const ETF_VORABPAUSCHALE_BASIS_FACTOR = 0.7; // 70 % gem. § 18 Abs. 3 InvStG

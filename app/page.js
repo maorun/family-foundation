@@ -103,6 +103,7 @@ function calculateResultFromConfig(config) {
       normalized.bulletLoanReinvest,
       normalized.founderPaysSetupCost,
       normalized.donorCount,
+      normalized.erbersatzInstallment,
     ),
   );
 }
@@ -112,6 +113,7 @@ function toScenarioConfig(state) {
     formValues: state.formValues,
     relationshipId: state.relationshipId,
     donorCount: state.donorCount,
+    erbersatzInstallment: state.erbersatzInstallment,
     surplusToRepayment: state.surplusToRepayment,
     comparePaysRealEstateTax: state.comparePaysRealEstateTax,
     bundesland: state.bundesland,
@@ -175,6 +177,7 @@ export default function Home() {
       formValues,
       relationshipId,
       donorCount,
+      erbersatzInstallment,
       surplusToRepayment,
       comparePaysRealEstateTax,
       bundesland,
@@ -200,6 +203,7 @@ export default function Home() {
     formValues: DEFAULT_FORM_VALUES,
     relationshipId: DEFAULT_RELATIONSHIP_ID,
     donorCount: 1,
+    erbersatzInstallment: true,
     surplusToRepayment: false,
     comparePaysRealEstateTax: false,
     bundesland: null,
@@ -361,6 +365,7 @@ export default function Home() {
               formValues,
               relationshipId,
               donorCount,
+              erbersatzInstallment,
               surplusToRepayment,
               comparePaysRealEstateTax,
               bundesland,
@@ -389,6 +394,7 @@ export default function Home() {
     formValues,
     relationshipId,
     donorCount,
+    erbersatzInstallment,
     surplusToRepayment,
     comparePaysRealEstateTax,
     bundesland,
@@ -821,6 +827,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -856,6 +863,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -886,6 +894,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -938,6 +947,51 @@ export default function Home() {
     });
   }
 
+  function handleErbersatzInstallmentToggle(checked) {
+    setState((currentState) => {
+      const validation = validateFormValues(
+        getEffectiveFormValues(
+          currentState.formValues,
+          currentState.includeRealEstate,
+          currentState.includeDistributions,
+        ),
+        currentState.bulletLoan,
+      );
+      const taxValidation = validatePersonalTaxSteps(currentState.personalTaxSteps);
+      const maintenanceValidation = validateMaintenanceEvents(currentState.maintenanceEvents);
+      if (!validation.input || !taxValidation.parsedSteps) {
+        return {
+          ...currentState,
+          erbersatzInstallment: checked,
+        };
+      }
+
+      const result = calculateProjection(
+        createProjectionInput(
+          validation.input,
+          getRelationshipOption(currentState.relationshipId),
+          currentState.surplusToRepayment,
+          taxValidation.parsedSteps,
+          currentState.includeRealEstate ? currentState.comparePaysRealEstateTax : false,
+          currentState.bulletLoan,
+          currentState.lenderIsTenant,
+          currentState.tenantRentFromExternalFunds,
+          maintenanceValidation.parsedEvents,
+          currentState.bulletLoanReinvest,
+          currentState.founderPaysSetupCost,
+          currentState.donorCount,
+          checked,
+        ),
+      );
+
+      return {
+        ...currentState,
+        erbersatzInstallment: checked,
+        result,
+      };
+    });
+  }
+
   function handleSurplusToggle(checked) {
     setState((currentState) => {
       const nextValidation = validateFormValues(getEffectiveFormValues(currentState.formValues, currentState.includeRealEstate, currentState.includeDistributions), currentState.bulletLoan);
@@ -960,6 +1014,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -989,6 +1044,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1018,6 +1074,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1089,6 +1146,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1121,6 +1179,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1154,6 +1213,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1185,6 +1245,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1217,6 +1278,7 @@ export default function Home() {
                 checked ? currentState.bulletLoanReinvest : false,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1253,6 +1315,7 @@ export default function Home() {
                 checked,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1286,6 +1349,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1315,6 +1379,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1376,6 +1441,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1406,6 +1472,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1438,6 +1505,7 @@ export default function Home() {
                 currentState.bulletLoanReinvest,
                 currentState.founderPaysSetupCost,
                 currentState.donorCount,
+                currentState.erbersatzInstallment,
               ),
             )
           : currentState.result,
@@ -1690,6 +1758,18 @@ export default function Home() {
             />
             <label htmlFor="twoDonors" className={styles.checkboxLabel}>
               Zwei gleichberechtigte Stifter (z. B. beide Elternteile – Freibetrag &amp; Stufentarif je Stifter)
+            </label>
+          </div>
+          <div className={styles.checkboxRow}>
+            <input
+              id="erbersatzInstallment"
+              type="checkbox"
+              checked={erbersatzInstallment}
+              onChange={(event) => handleErbersatzInstallmentToggle(event.target.checked)}
+              className={styles.checkbox}
+            />
+            <label htmlFor="erbersatzInstallment" className={styles.checkboxLabel}>
+              Erbersatzsteuer in 30 Jahresraten mit 5,5 % Verrentung (§ 24 ErbStG) statt Einmalzahlung
             </label>
           </div>
           <div className={styles.checkboxRow}>

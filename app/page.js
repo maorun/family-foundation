@@ -43,6 +43,10 @@ import {
   validatePersonalTaxSteps,
 } from "./lib/projection";
 import {
+  buildProjectionCsv,
+  buildSensitivityCsv,
+} from "./lib/csv";
+import {
   decodeConfigFromHash,
   encodeConfigToHash,
   exportScenariosToJson,
@@ -253,6 +257,7 @@ export default function Home() {
   const [scenarioImportNotice, setScenarioImportNotice] = useState(null);
   const [compareScenarioName, setCompareScenarioName] = useState("");
   const [showRealValues, setShowRealValues] = useState(false);
+  const [includeCsvAssumptions, setIncludeCsvAssumptions] = useState(false);
 
   const activeScenarioMetrics = useMemo(
     () => extractScenarioMetrics(result, compareType, includeRealEstate),
@@ -1817,34 +1822,40 @@ export default function Home() {
     window.print();
   }
 
-  function handleExportCsv() {
-    const lines = [
-      [
-        "Jahr",
-        "Stiftung Nettovermögen",
-        "Privatperson Vermögensposition",
-        "Gesamtvermögen",
-        "Vergleichsvermögen",
-      ].join(";"),
-      ...result.rows.map((row) =>
-        [
-          row.year,
-          row.foundationWealth.toFixed(2),
-          row.personAssetPosition.toFixed(2),
-          (row.foundationWealth + row.personAssetPosition).toFixed(2),
-          row.compareWealth.toFixed(2),
-        ].join(";"),
-      ),
-    ];
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  function downloadCsvContent(csvContent, filename) {
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "familienstiftung-vermoegensverlauf.csv";
+    anchor.download = filename;
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
     setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  function handleExportCsv() {
+    const effectiveValues = getEffectiveFormValues(formValues, includeRealEstate);
+    const assumptions = [
+      ["Immobilie einbeziehen", includeRealEstate ? "Ja" : "Nein"],
+      ["Vergleichsmodus", compareType],
+      ...FIELD_DEFINITIONS.map((field) => [field.label, effectiveValues[field.id] ?? ""]),
+    ];
+    const csvContent = buildProjectionCsv(result.rows, {
+      includeAssumptions: includeCsvAssumptions,
+      assumptions,
+    });
+    downloadCsvContent(csvContent, "familienstiftung-vermoegensverlauf.csv");
+  }
+
+  function handleExportSensitivityCsv() {
+    const matrix = calculateSensitivityMatrix2D(result.input, compareType, includeRealEstate);
+    const csvContent = buildSensitivityCsv(
+      sensitivityScenarios,
+      matrix,
+      result.input.projectionYears,
+    );
+    downloadCsvContent(csvContent, "familienstiftung-sensitivitaet.csv");
   }
 
   const wealthDiff =
@@ -2537,7 +2548,10 @@ export default function Home() {
         <SummaryCardsSection
           cards={cards}
           onExportCsv={handleExportCsv}
+          onExportSensitivityCsv={handleExportSensitivityCsv}
           onPrint={handlePrint}
+          includeCsvAssumptions={includeCsvAssumptions}
+          onIncludeCsvAssumptionsChange={setIncludeCsvAssumptions}
         />
 
         <ScenarioComparisonPanel

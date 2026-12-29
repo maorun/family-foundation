@@ -31,15 +31,6 @@ No open entry.
 
 ## Priority 4
 
-### CSV export with input assumptions and sensitivity table
-
-- **Rank:** Feature model. Total 18/40 (use 5, tax 0, harmony 7, safety 6). Effort S. Estimate.
-- **Area:** feature, export.
-- **Code:** `app/page.js` (CSV export helpers).
-- **Problem:** The CSV export includes only the yearly projection rows. Active input assumptions and sensitivity results are missing from exported files.
-- **Goal:** Add an option to include active input parameters as metadata rows or export the sensitivity table as CSV with proper semicolon escaping and UTF-8 BOM.
-- **Acceptance test:** A unit test checks that the generated CSV string escapes semicolons and quotes correctly and starts with a UTF-8 BOM.
-
 ### Dynamic interest rate steps for loan refinancing
 
 - **Rank:** Feature model. Total 18/40 (use 5, tax 3, harmony 6, safety 4). Effort M. Estimate.

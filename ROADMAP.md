@@ -31,15 +31,6 @@ No open entry.
 
 ## Priority 4
 
-### Shareable URL hash for scenario parameters
-
-- **Rank:** Feature model. Total 20/40 (use 7, tax 0, harmony 6, safety 7). Effort S. Estimate.
-- **Area:** feature, scenarios, export.
-- **Code:** `app/page.js` (`normalizeConfig`, `toScenarioConfig`).
-- **Problem:** Sharing a calculation with a tax advisor or family member requires copying every input field manually or sending raw values.
-- **Goal:** Add a button that encodes the active configuration into the URL hash (`#config=...`) without any server request, and load valid hash parameters on startup.
-- **Acceptance test:** A unit test checks that encoding and decoding a scenario config round-trips through `normalizeConfig` and ignores malformed hash payloads safely.
-
 ### Keyboard navigation and ARIA labels for SVG charts
 
 - **Rank:** Feature model. Total 19/40 (use 5, tax 0, harmony 6, safety 8). Effort S. Estimate.

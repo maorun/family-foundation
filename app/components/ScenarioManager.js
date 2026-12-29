@@ -6,6 +6,7 @@ export default function ScenarioManager({
   onSaveScenario,
   onExportScenariosJson,
   onImportScenariosJson,
+  onCopyShareLink,
   scenarioFileInputRef,
   scenarioImportNotice,
   scenarios,
@@ -45,6 +46,15 @@ export default function ScenarioManager({
         >
           Import (JSON)
         </button>
+        {onCopyShareLink && (
+          <button
+            type="button"
+            onClick={onCopyShareLink}
+            className={styles.taxStepAddButton}
+          >
+            Link kopieren
+          </button>
+        )}
         <input
           ref={scenarioFileInputRef}
           type="file"

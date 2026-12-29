@@ -43,6 +43,8 @@ import {
   validatePersonalTaxSteps,
 } from "./lib/projection";
 import {
+  decodeConfigFromHash,
+  encodeConfigToHash,
   exportScenariosToJson,
   extractScenarioMetrics,
   normalizeConfig,
@@ -329,6 +331,11 @@ export default function Home() {
       }
     } catch {
       // ignore storage errors
+    }
+
+    const hashConfig = decodeConfigFromHash(window.location.hash);
+    if (hashConfig) {
+      loadedConfig = hashConfig;
     }
 
     const queryParams = parseQueryParams(window.location.search);
@@ -1708,6 +1715,49 @@ export default function Home() {
     });
   }
 
+  async function handleCopyShareLink() {
+    const hash = encodeConfigToHash(
+      toScenarioConfig({
+        formValues,
+        relationshipId,
+        donorCount,
+        erbersatzInstallment,
+        churchTaxRate,
+        surplusToRepayment,
+        comparePaysRealEstateTax,
+        bundesland,
+        personalTaxSteps,
+        selectedOverviewYear,
+        includeRealEstate,
+        includeDistributions,
+        compareType,
+        bulletLoan,
+        bulletLoanShowReturn,
+        bulletLoanReinvest,
+        lenderIsTenant,
+        tenantRentFromExternalFunds,
+        founderPaysSetupCost,
+        maintenanceEvents,
+      }),
+    );
+    window.history.replaceState(null, "", hash);
+    const shareUrl = `${window.location.origin}${window.location.pathname}${window.location.search}${hash}`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      }
+      setScenarioImportNotice({
+        type: "success",
+        text: "Teilbarer Link in der Adresszeile aktualisiert und kopiert.",
+      });
+    } catch {
+      setScenarioImportNotice({
+        type: "success",
+        text: "Teilbarer Link in der Adresszeile aktualisiert.",
+      });
+    }
+  }
+
   async function handleImportScenariosJson(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -2195,6 +2245,7 @@ export default function Home() {
             onSaveScenario={handleSaveScenario}
             onExportScenariosJson={handleExportScenariosJson}
             onImportScenariosJson={handleImportScenariosJson}
+            onCopyShareLink={handleCopyShareLink}
             scenarioFileInputRef={scenarioFileInputRef}
             scenarioImportNotice={scenarioImportNotice}
             scenarios={scenarios}

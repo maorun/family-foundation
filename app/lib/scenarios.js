@@ -10,7 +10,11 @@ import {
   validatePersonalTaxSteps,
 } from "./validation";
 
+/**
+ * @param {Record<string, any>} [rawConfig]
+ */
 export function normalizeConfig(rawConfig = {}) {
+  /** @type {Record<string, any>} */
   const safeConfig = rawConfig && typeof rawConfig === "object" ? rawConfig : {};
   const personalTaxSteps = Array.isArray(safeConfig.personalTaxSteps)
     ? safeConfig.personalTaxSteps

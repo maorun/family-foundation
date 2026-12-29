@@ -893,6 +893,7 @@ export function calculateProjection(input) {
       compareMaintenanceCashOut: privateMaintCashOut,
       compareMaintenanceFullDeduction: privateMaintFullDeduction,
       compareMaintenanceSpreadDeduction: privateMaintSpreadDeduction,
+      compareMaintenanceAfaAddition: 0,
       compareMaintenanceEtfSaleGross: privateMaintEtfSaleGross,
       compareMaintenanceEtfSaleTax: privateMaintEtfSaleTax,
       compareMaintenanceEtfSaleNet: privateMaintEtfSaleNet,

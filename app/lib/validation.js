@@ -200,6 +200,7 @@ const ALLOWED_QUERY_PARAM_KEYS = [
  */
 export function parseQueryParams(search) {
   const params = search instanceof URLSearchParams ? search : new URLSearchParams(search ?? "");
+  /** @type {Record<string, string>} */
   const formValues = {};
 
   for (const key of ALLOWED_QUERY_PARAM_KEYS) {

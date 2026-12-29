@@ -1,13 +1,31 @@
 import styles from "../page.module.css";
 import { createSvgLinePath, formatCurrency } from "../lib/projection";
 
-export default function WealthChartPanel({ wealthChart }) {
+export default function WealthChartPanel({
+  wealthChart,
+  showRealValues = false,
+  onToggleRealValues,
+}) {
   return (
     <section className={styles.panel}>
       <h2>Vermögensverlauf</h2>
       <p className={styles.hint}>
         Das Diagramm aktualisiert sich direkt bei jeder Parameteränderung.
       </p>
+      {onToggleRealValues && (
+        <div className={styles.checkboxRow}>
+          <input
+            id="showRealValues"
+            type="checkbox"
+            checked={showRealValues}
+            onChange={(event) => onToggleRealValues(event.target.checked)}
+            className={styles.checkbox}
+          />
+          <label htmlFor="showRealValues" className={styles.checkboxLabel}>
+            Reale Kaufkraft (inflationsbereinigt) anzeigen
+          </label>
+        </div>
+      )}
       <div className={styles.chartWrap}>
         <svg
           viewBox={`0 0 ${wealthChart.chartWidth} ${wealthChart.chartHeight}`}

@@ -996,6 +996,48 @@ export function calculateBreakEvenYear(rows, compareType = "rental", includeReal
   return null;
 }
 
+export function calculateSensitivityMatrix2D(
+  input,
+  compareType = "rental",
+  includeRealEstate = false,
+) {
+  const etfOffsets = [-0.02, -0.01, 0, 0.01, 0.02];
+  const loanOffsets = [-0.01, -0.005, 0, 0.005, 0.01];
+  const etfRates = etfOffsets.map((offset) => Math.max(0, (input.etfReturnRate ?? 0) + offset));
+  const loanRates = loanOffsets.map((offset) =>
+    Math.max(0, (input.loanInterestRate ?? 0) + offset),
+  );
+
+  const cells = etfRates.map((etfReturnRate, rIdx) =>
+    loanRates.map((loanInterestRate, cIdx) => {
+      const sim = calculateProjection({
+        ...input,
+        etfReturnRate,
+        loanInterestRate,
+      });
+      const lastRow = sim.rows[sim.rows.length - 1];
+      const compareWealth = !lastRow
+        ? 0
+        : !includeRealEstate || compareType === "etfOnly"
+          ? lastRow.etfOnlyWealth
+          : compareType === "selfUse"
+            ? lastRow.selfUseWealth
+            : lastRow.compareWealth;
+      const outcomeDelta = lastRow
+        ? lastRow.foundationWealth + lastRow.personAssetPosition - compareWealth
+        : 0;
+      return {
+        etfRate: etfReturnRate,
+        loanRate: loanInterestRate,
+        outcomeDelta,
+        isBase: rIdx === 2 && cIdx === 2,
+      };
+    }),
+  );
+
+  return { etfRates, loanRates, cells };
+}
+
 export const DEFAULT_RESULT = calculateProjection({
   ...createProjectionInput(
     validateFormValues(getEffectiveFormValues(DEFAULT_FORM_VALUES, false), false).input,

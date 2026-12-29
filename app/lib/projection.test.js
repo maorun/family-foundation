@@ -11,6 +11,7 @@ import {
   calculateBreakEvenYear,
   calculateGiftTaxByBrackets,
   calculateProjection,
+  calculateSensitivityMatrix2D,
   computeEtfSaleTaxData,
   computePartialEtfSale,
   createProjectionInput,
@@ -1274,5 +1275,34 @@ describe("calculateBreakEvenYear", () => {
       { year: 2, foundationWealth: 70, personAssetPosition: 0, compareWealth: 110 },
     ];
     expect(calculateBreakEvenYear(noCrossoverRows, "rental", true)).toBeNull();
+  });
+});
+
+describe("calculateSensitivityMatrix2D", () => {
+  it("produces 25 deterministic cells matching calculateProjection for each parameter pair", () => {
+    const input = createProjectionInput(
+      validateFormValues(getEffectiveFormValues(DEFAULT_FORM_VALUES, false), false).input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      [{ fromYear: 1, rate: 0.42 }],
+      false,
+    );
+
+    const matrix = calculateSensitivityMatrix2D(input, "etfOnly", false);
+    expect(matrix.etfRates).toHaveLength(5);
+    expect(matrix.loanRates).toHaveLength(5);
+    expect(matrix.cells).toHaveLength(5);
+    expect(matrix.cells.flat()).toHaveLength(25);
+    expect(matrix.cells[2][2].isBase).toBe(true);
+
+    const cornerSim = calculateProjection({
+      ...input,
+      etfReturnRate: matrix.etfRates[0],
+      loanInterestRate: matrix.loanRates[4],
+    });
+    const lastRow = cornerSim.rows[cornerSim.rows.length - 1];
+    const expectedDelta =
+      lastRow.foundationWealth + lastRow.personAssetPosition - lastRow.etfOnlyWealth;
+    expect(matrix.cells[0][4].outcomeDelta).toBeCloseTo(expectedDelta, 6);
   });
 });

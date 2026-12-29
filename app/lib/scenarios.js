@@ -35,6 +35,9 @@ export function normalizeConfig(rawConfig = {}) {
     relationshipId: safeConfig.relationshipId ?? DEFAULT_RELATIONSHIP_ID,
     donorCount: safeConfig.donorCount === 2 ? 2 : 1,
     erbersatzInstallment: Boolean(safeConfig.erbersatzInstallment ?? true),
+    churchTaxRate: [0, 8, 9].includes(Number(safeConfig.churchTaxRate))
+      ? Number(safeConfig.churchTaxRate)
+      : 0,
     surplusToRepayment: Boolean(safeConfig.surplusToRepayment ?? false),
     comparePaysRealEstateTax: Boolean(safeConfig.comparePaysRealEstateTax ?? false),
     bundesland: safeConfig.bundesland ?? null,

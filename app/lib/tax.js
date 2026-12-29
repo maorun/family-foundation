@@ -1,4 +1,4 @@
-import { GIFT_TAX_BRACKETS, KST_COMBINED_RATE, RELATIONSHIP_OPTIONS } from "./constants";
+import { GIFT_TAX_BRACKETS, KST_COMBINED_RATE, RELATIONSHIP_OPTIONS, SOLZ_ON_KST } from "./constants";
 
 /**
  * Berechnet die Schenkung-/Erbschaftsteuer nach dem Stufentarif des § 19 Abs. 1 ErbStG
@@ -84,4 +84,17 @@ export function computePropertyExitComparison({
     privateNetProceeds,
     netProceedsAdvantageFoundation: foundationNetProceeds - privateNetProceeds,
   };
+}
+
+/**
+ * Berechnet den effektiven Abgeltungsteuersatz inklusive Solidaritätszuschlag
+ * und optionaler Kirchensteuer (0 %, 8 % oder 9 %) gemäß § 32d Abs. 1 EStG.
+ *
+ * @param {number} [churchTaxRate=0] - Kirchensteuersatz als Dezimalzahl (0, 0.08 oder 0.09)
+ * @returns {number} Effektiver Steuersatz als Dezimalzahl
+ */
+export function calculateAbgeltungsteuerWithChurchTax(churchTaxRate = 0) {
+  const k = Math.max(0, churchTaxRate);
+  const baseEStRate = 0.25 / (1 + 0.25 * k);
+  return baseEStRate * (1 + SOLZ_ON_KST + k);
 }

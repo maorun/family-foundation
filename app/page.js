@@ -25,6 +25,7 @@ import {
   RELATIONSHIP_OPTIONS,
   SOLZ_ON_KST,
   adjustForInflation,
+  calculateAbgeltungsteuerWithChurchTax,
   calculateProjection,
   createProjectionInput,
   createSvgLinePath,
@@ -115,6 +116,7 @@ function toScenarioConfig(state) {
     relationshipId: state.relationshipId,
     donorCount: state.donorCount,
     erbersatzInstallment: state.erbersatzInstallment,
+    churchTaxRate: state.churchTaxRate,
     surplusToRepayment: state.surplusToRepayment,
     comparePaysRealEstateTax: state.comparePaysRealEstateTax,
     bundesland: state.bundesland,
@@ -179,6 +181,7 @@ export default function Home() {
       relationshipId,
       donorCount,
       erbersatzInstallment,
+      churchTaxRate,
       surplusToRepayment,
       comparePaysRealEstateTax,
       bundesland,
@@ -205,6 +208,7 @@ export default function Home() {
     relationshipId: DEFAULT_RELATIONSHIP_ID,
     donorCount: 1,
     erbersatzInstallment: true,
+    churchTaxRate: 0,
     surplusToRepayment: false,
     comparePaysRealEstateTax: false,
     bundesland: null,
@@ -368,6 +372,7 @@ export default function Home() {
               relationshipId,
               donorCount,
               erbersatzInstallment,
+              churchTaxRate,
               surplusToRepayment,
               comparePaysRealEstateTax,
               bundesland,
@@ -397,6 +402,7 @@ export default function Home() {
     relationshipId,
     donorCount,
     erbersatzInstallment,
+    churchTaxRate,
     surplusToRepayment,
     comparePaysRealEstateTax,
     bundesland,
@@ -1014,6 +1020,61 @@ export default function Home() {
       return {
         ...currentState,
         erbersatzInstallment: checked,
+        result,
+      };
+    });
+  }
+
+  function handleChurchTaxChange(rawRate) {
+    const nextRate = [0, 8, 9].includes(Number(rawRate)) ? Number(rawRate) : 0;
+    const effectivePercent = (calculateAbgeltungsteuerWithChurchTax(nextRate / 100) * 100).toFixed(3);
+    setState((currentState) => {
+      const nextFormValues = {
+        ...currentState.formValues,
+        privateEtfTaxRate: effectivePercent,
+        destinatarTaxRate: effectivePercent,
+      };
+      const validation = validateFormValues(
+        getEffectiveFormValues(
+          nextFormValues,
+          currentState.includeRealEstate,
+          currentState.includeDistributions,
+        ),
+        currentState.bulletLoan,
+      );
+      const taxValidation = validatePersonalTaxSteps(currentState.personalTaxSteps);
+      const maintenanceValidation = validateMaintenanceEvents(currentState.maintenanceEvents);
+
+      if (!validation.input || !taxValidation.parsedSteps) {
+        return {
+          ...currentState,
+          churchTaxRate: nextRate,
+          formValues: nextFormValues,
+        };
+      }
+
+      const result = calculateProjection(
+        createProjectionInput(
+          validation.input,
+          getRelationshipOption(currentState.relationshipId),
+          currentState.surplusToRepayment,
+          taxValidation.parsedSteps,
+          currentState.includeRealEstate ? currentState.comparePaysRealEstateTax : false,
+          currentState.bulletLoan,
+          currentState.lenderIsTenant,
+          currentState.tenantRentFromExternalFunds,
+          maintenanceValidation.parsedEvents,
+          currentState.bulletLoanReinvest,
+          currentState.founderPaysSetupCost,
+          currentState.donorCount,
+          currentState.erbersatzInstallment,
+        ),
+      );
+
+      return {
+        ...currentState,
+        churchTaxRate: nextRate,
+        formValues: nextFormValues,
         result,
       };
     });
@@ -1821,6 +1882,21 @@ export default function Home() {
             <label htmlFor="erbersatzInstallment" className={styles.checkboxLabel}>
               Erbersatzsteuer in 30 Jahresraten mit 5,5 % Verrentung (§ 24 ErbStG) statt Einmalzahlung
             </label>
+          </div>
+          <div className={styles.fieldGroup}>
+            <label htmlFor="churchTaxRate" className={styles.fieldLabel}>
+              Kirchensteuer auf private Kapitalerträge &amp; Ausschüttungen (§ 32d EStG)
+            </label>
+            <select
+              id="churchTaxRate"
+              value={churchTaxRate}
+              onChange={(event) => handleChurchTaxChange(event.target.value)}
+              className={styles.fieldInput}
+            >
+              <option value={0}>Keine Kirchensteuer (0 % → 26,375 %)</option>
+              <option value={8}>8 % (Bayern / Baden-Württemberg → 27,819 %)</option>
+              <option value={9}>9 % (übrige Bundesländer → 27,995 %)</option>
+            </select>
           </div>
           <div className={styles.checkboxRow}>
             <input

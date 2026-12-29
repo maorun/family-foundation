@@ -29,15 +29,6 @@ No open entry.
 
 ## Priority 3
 
-### 2D sensitivity matrix (ETF return vs. loan interest rate)
-
-- **Rank:** Feature model. Total 21/40 (use 7, tax 2, harmony 6, safety 6). Effort M. Estimate.
-- **Area:** feature, chart, ui.
-- **Code:** `app/page.js` (sensitivity analysis section), `app/lib/projection.js`, `app/page.module.css`.
-- **Problem:** The sensitivity section varies one parameter at a time. Users cannot see how the combined spread between `etfReturnRate` and `loanInterestRate` changes the outcome delta.
-- **Goal:** Add a 5x5 matrix table varying ETF return and loan interest rate around the active values and highlight positive and negative deltas.
-- **Acceptance test:** The matrix renders 25 deterministic delta values matching `calculateProjection` for each parameter pair.
-
 ## Priority 4
 
 ### Print-friendly PDF report stylesheet (`@media print`)

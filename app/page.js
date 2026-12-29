@@ -28,6 +28,7 @@ import {
   calculateAbgeltungsteuerWithChurchTax,
   calculateBreakEvenYear,
   calculateProjection,
+  calculateSensitivityMatrix2D,
   createProjectionInput,
   createSvgLinePath,
   formatCurrency,
@@ -2537,6 +2538,11 @@ export default function Home() {
         <SensitivityPanel
           projectionYears={result.input.projectionYears}
           sensitivityScenarios={sensitivityScenarios}
+          sensitivityMatrix={calculateSensitivityMatrix2D(
+            result.input,
+            compareType,
+            includeRealEstate,
+          )}
         />
 
         <WealthChartPanel

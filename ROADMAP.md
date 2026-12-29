@@ -29,15 +29,6 @@ No open entry.
 
 ## Priority 3
 
-### Church tax (Kirchensteuer) on private capital gains and distributions
-
-- **Rank:** Feature model. Total 23/40 (use 5, tax 8, harmony 6, safety 4). Effort S. Estimate.
-- **Area:** feature, tax.
-- **Code:** `app/lib/projection.js` (`BUNDESLAENDER`, `FIELD_DEFINITIONS`, `calculateProjection`), `app/page.js`.
-- **Problem:** Private Abgeltungsteuer and Destinatär distributions do not model optional Kirchensteuer (8 % in Bayern and Baden-Württemberg, 9 % in other Bundesländer).
-- **Goal:** Add an optional Kirchensteuer selector (0 %, 8 %, 9 %) that computes the reduced effective Abgeltungsteuer rate under § 32d Abs. 1 EStG.
-- **Acceptance test:** `app/lib/projection.test.js` checks the effective Abgeltungsteuer rate with 8 % and 9 % Kirchensteuer.
-
 ### Automated service worker cache versioning
 
 - **Rank:** Maintenance model. Total 22/40 (reach 5, safety 8, speed 5, unblocks 4). Effort S. Estimate.

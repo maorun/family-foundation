@@ -7,6 +7,7 @@ import {
   FIELD_DEFINITIONS,
   adjustForInflation,
   applyEtfYear,
+  calculateAbgeltungsteuerWithChurchTax,
   calculateGiftTaxByBrackets,
   calculateProjection,
   computeEtfSaleTaxData,
@@ -1237,5 +1238,13 @@ describe("adjustForInflation (real vs nominal)", () => {
       121_899.44 / Math.pow(1.02, 10),
       6,
     );
+  });
+});
+
+describe("Abgeltungsteuer with Kirchensteuer (§ 32d Abs. 1 EStG)", () => {
+  it("computes effective rates for 0 %, 8 %, and 9 % church tax", () => {
+    expect(calculateAbgeltungsteuerWithChurchTax(0)).toBeCloseTo(0.26375, 6);
+    expect(calculateAbgeltungsteuerWithChurchTax(0.08)).toBeCloseTo(0.27818627, 6);
+    expect(calculateAbgeltungsteuerWithChurchTax(0.09)).toBeCloseTo(0.2799511, 6);
   });
 });

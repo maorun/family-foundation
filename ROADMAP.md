@@ -35,14 +35,7 @@ No open entry.
 
 ## Priority 5
 
-### Remove legacy `v1` localStorage migration
-
-- **Rank:** Maintenance model. Total 11/40 (reach 2, safety 3, speed 4, unblocks 2). Effort S. Estimate.
-- **Area:** tech-debt.
-- **Code:** `app/page.js` (`STORAGE_KEY_V1`, `STORAGE_KEY_V2`).
-- **Problem:** `app/page.js` still carries `STORAGE_KEY_V1` migration code alongside `STORAGE_KEY_V2`.
-- **Goal:** Remove `STORAGE_KEY_V1` migration after a documented deprecation notice in `README.md`.
-- **Acceptance test:** `npm run lint`, `npm run test`, and `npm run build` pass after removing `STORAGE_KEY_V1`.
+No open entry.
 
 ## Rules for ranking
 

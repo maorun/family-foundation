@@ -52,7 +52,9 @@ Die Anwendung zunächst online aufrufen, damit der Service Worker und die benöt
 
 ## Daten und Datenschutz
 
-Eingaben und gespeicherte Szenarien werden automatisch im lokalen Speicher des Browsers abgelegt. Es gibt keine Konten- oder Synchronisierungsfunktion; Daten werden nicht zwischen Geräten übertragen. Das Löschen der Browserdaten kann gespeicherte Eingaben und Szenarien entfernen.
+Eingaben und gespeicherte Szenarien werden automatisch im lokalen Speicher des Browsers (`familienstiftung-rechner-v2`) abgelegt. Es gibt keine Konten- oder Synchronisierungsfunktion; Daten werden nicht zwischen Geräten übertragen. Das Löschen der Browserdaten kann gespeicherte Eingaben und Szenarien entfernen.
+
+> **Hinweis zur Migration:** Die automatische Übernahme des früheren Speicherformats (`familienstiftung-rechner-v1`) wurde entfernt. Für den Austausch oder die Sicherung von Konfigurationen steht der JSON-Export und -Import zur Verfügung.
 
 ## Qualitätssicherung
 

@@ -63,9 +63,6 @@ import StickyFooter from "./components/StickyFooter";
 import SummaryCardsSection from "./components/SummaryCardsSection";
 import WealthChartPanel from "./components/WealthChartPanel";
 
-// Keep v1 key for backward compatibility with previously persisted browser state.
-// v1 stored the raw form state object without version/scenario metadata.
-const STORAGE_KEY_V1 = "familienstiftung-rechner-v1";
 // v2 stores a versioned payload: { version, current, scenarios }.
 const STORAGE_KEY_V2 = "familienstiftung-rechner-v2";
 const STORAGE_VERSION = 2;
@@ -395,38 +392,19 @@ export default function Home() {
     let loadedScenarios = [];
 
     try {
-      const savedV2 = localStorage.getItem(STORAGE_KEY_V2);
-      const savedLegacy = savedV2 ? null : localStorage.getItem(STORAGE_KEY_V1);
-      const saved = savedV2 ?? savedLegacy;
+      const saved = localStorage.getItem(STORAGE_KEY_V2);
       if (saved) {
         const parsed = JSON.parse(saved);
-        let payload = null;
         if (parsed?.version === STORAGE_VERSION) {
-          payload = parsed;
-        } else if (parsed?.version === undefined) {
-          payload = { version: STORAGE_VERSION, current: parsed, scenarios: [] };
-        }
-        if (payload) {
-          loadedConfig = normalizeConfig(payload.current);
-          loadedScenarios = Array.isArray(payload.scenarios)
-            ? payload.scenarios
+          loadedConfig = normalizeConfig(parsed.current);
+          loadedScenarios = Array.isArray(parsed.scenarios)
+            ? parsed.scenarios
                 .filter((scenario) => typeof scenario?.name === "string" && scenario.name.trim().length > 0)
                 .map((scenario) => ({
                   name: scenario.name.trim(),
                   config: normalizeConfig(scenario.config),
                 }))
             : [];
-          localStorage.setItem(
-            STORAGE_KEY_V2,
-            JSON.stringify({
-              version: STORAGE_VERSION,
-              current: loadedConfig,
-              scenarios: loadedScenarios,
-            }),
-          );
-          if (localStorage.getItem(STORAGE_KEY_V1)) {
-            localStorage.removeItem(STORAGE_KEY_V1);
-          }
         }
       }
     } catch {

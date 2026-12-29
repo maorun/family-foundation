@@ -406,3 +406,64 @@ export function getEffectiveFormValues(formValues, includeRealEstate, includeDis
   }
   return result;
 }
+
+export const FOUNDATION_PRESETS = [
+  {
+    id: "pure-etf",
+    label: "Vorlage: Reines ETF-Depot",
+    description: "Startkapital + Darlehen vollständig in ETFs (ohne Immobilie)",
+    config: {
+      includeRealEstate: false,
+      includeDistributions: false,
+      donorCount: 1,
+      formValues: {
+        initialCapital: "150000",
+        loanAmount: "300000",
+        loanInterestRate: "3",
+        loanRepaymentRate: "2",
+        etfReturnRate: "6.5",
+        projectionYears: "25",
+      },
+    },
+  },
+  {
+    id: "rental-property",
+    label: "Vorlage: Vermietete Immobilie",
+    description: "Vermietetes Objekt in der Stiftung mit Darlehensfinanzierung",
+    config: {
+      includeRealEstate: true,
+      includeDistributions: false,
+      compareType: "rental",
+      donorCount: 1,
+      formValues: {
+        initialCapital: "100000",
+        loanAmount: "350000",
+        loanInterestRate: "3.5",
+        loanRepaymentRate: "2",
+        buildingValue: "300000",
+        landValue: "150000",
+        monthlyRent: "1800",
+        projectionYears: "25",
+      },
+    },
+  },
+  {
+    id: "multi-gen",
+    label: "Vorlage: Mehrgenerationen-Stiftung",
+    description: "Zwei Stifter, höheres Stiftungskapital und laufende Ausschüttungen",
+    config: {
+      includeRealEstate: false,
+      includeDistributions: true,
+      donorCount: 2,
+      formValues: {
+        initialCapital: "400000",
+        loanAmount: "400000",
+        loanInterestRate: "3",
+        loanRepaymentRate: "2",
+        annualDistribution: "12000",
+        destinatarCount: "2",
+        projectionYears: "35",
+      },
+    },
+  },
+];

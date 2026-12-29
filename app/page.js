@@ -20,6 +20,7 @@ import {
   ERBERSATZ_CYCLE_YEARS,
   ERBERSATZ_TAX_CLASS,
   FIELD_DEFINITIONS,
+  FOUNDATION_PRESETS,
   KST_COMBINED_RATE,
   KST_RATE,
   RELATIONSHIP_OPTIONS,
@@ -1960,6 +1961,16 @@ export default function Home() {
     }
   }
 
+  function handleApplyPreset(preset) {
+    const normalized = normalizeConfig(preset.config);
+    setState((currentState) => ({
+      ...currentState,
+      ...normalized,
+      activeScenarioName: "",
+      result: calculateResultFromConfig(normalized),
+    }));
+  }
+
   function handleFocusInvalidField(fieldId) {
     const element = document.getElementById(fieldId);
     if (!element) return;
@@ -2063,6 +2074,22 @@ export default function Home() {
 
         <section className={`${styles.panel} ${styles.noPrint}`}>
           <h2>Eingaben</h2>
+          <div className={styles.fieldGroup}>
+            <span className={styles.fieldLabel}>Schnellstart-Vorlagen</span>
+            <div className={styles.bundeslandButtons}>
+              {FOUNDATION_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={preset.description}
+                  onClick={() => handleApplyPreset(preset)}
+                  className={styles.bundeslandButton}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <fieldset className={styles.radioFieldset}>
             <legend className={styles.fieldLabel}>Verwandtschaftsgruppe der Begünstigten</legend>
             <div className={styles.radioGroup}>

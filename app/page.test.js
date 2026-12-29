@@ -82,4 +82,19 @@ describe("Home UI integration", () => {
     expect(chart).toBeInTheDocument();
     expect(chart.querySelector("desc")?.textContent).toMatch(/Liniendiagramm/i);
   });
+
+  it("applies preset templates to form state without overwriting saved scenarios", async () => {
+    render(React.createElement(Home));
+    const nameInput = screen.getByPlaceholderText(/z\. B\. Konservativ/i);
+    fireEvent.change(nameInput, { target: { value: "Gespeichertes Szenario" } });
+    fireEvent.click(screen.getByRole("button", { name: "Szenario speichern" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Vorlage: Vermietete Immobilie" }));
+    expect(screen.getByLabelText(/Monatliche Miete/i)).toHaveValue(1800);
+    expect(screen.getByRole("button", { name: "Gespeichertes Szenario" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Vorlage: Reines ETF-Depot" }));
+    expect(screen.getByLabelText(/Stiftungskapital bei Gründung/i)).toHaveValue(150000);
+    expect(screen.queryByLabelText(/Monatliche Miete/i)).not.toBeInTheDocument();
+  });
 });

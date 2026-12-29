@@ -35,15 +35,6 @@ No open entry.
 
 ## Priority 5
 
-### Preset templates for common foundation setups
-
-- **Rank:** Feature model. Total 15/40 (use 6, tax 0, harmony 4, safety 5). Effort S. Estimate.
-- **Area:** feature, scenarios, ui.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** New users start from one default form state and must change multiple fields to explore common setups such as pure ETF, rental property, or multi-generation endowment.
-- **Goal:** Add three curated preset buttons that populate starting parameters without overwriting saved user scenarios.
-- **Acceptance test:** Selecting each preset updates the form state and passes `validateFormValues`.
-
 ### Offline status indicator and PWA update prompt
 
 - **Rank:** Feature model. Total 14/40 (use 4, tax 0, harmony 4, safety 6). Effort S. Estimate.

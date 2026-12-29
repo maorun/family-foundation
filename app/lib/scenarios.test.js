@@ -3,6 +3,8 @@ import { DEFAULT_FORM_VALUES } from "./constants";
 import { calculateProjection, createProjectionInput, getRelationshipOption, validateFormValues } from "./projection";
 import {
   compareScenarioMetrics,
+  decodeConfigFromHash,
+  encodeConfigToHash,
   exportScenariosToJson,
   extractScenarioMetrics,
   normalizeConfig,
@@ -94,4 +96,35 @@ describe("side-by-side scenario comparison metrics", () => {
     expect(delta.giftTaxDelta).toBeGreaterThan(0);
   });
 });
+
+describe("shareable URL hash encoding", () => {
+  it("round-trips a scenario config through encodeConfigToHash and decodeConfigFromHash", () => {
+    const config = normalizeConfig({
+      formValues: { ...DEFAULT_FORM_VALUES, initialCapital: "750000", etfReturnRate: "6" },
+      includeRealEstate: true,
+      donorCount: 2,
+    });
+    const hash = encodeConfigToHash(config);
+    expect(hash.startsWith("#config=")).toBe(true);
+
+    const decoded = decodeConfigFromHash(hash);
+    expect(decoded).not.toBeNull();
+    expect(decoded.formValues.initialCapital).toBe("750000");
+    expect(decoded.formValues.etfReturnRate).toBe("6");
+    expect(decoded.includeRealEstate).toBe(true);
+    expect(decoded.donorCount).toBe(2);
+  });
+
+  it("ignores malformed or invalid URL hash payloads safely", () => {
+    expect(decodeConfigFromHash("")).toBeNull();
+    expect(decodeConfigFromHash("#other=123")).toBeNull();
+    expect(decodeConfigFromHash("#config=!!!not-base64!!!")).toBeNull();
+
+    const invalidHash = encodeConfigToHash({
+      formValues: { ...DEFAULT_FORM_VALUES, initialCapital: "-500" },
+    });
+    expect(decodeConfigFromHash(invalidHash)).toBeNull();
+  });
+});
+
 

@@ -203,3 +203,47 @@ export function compareScenarioMetrics(activeMetrics, baselineMetrics) {
   };
 }
 
+function toBase64Url(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function fromBase64Url(encoded) {
+  const padded = encoded.replace(/-/g, "+").replace(/_/g, "/");
+  const padLength = (4 - (padded.length % 4)) % 4;
+  const binary = atob(padded + "=".repeat(padLength));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+export function encodeConfigToHash(config) {
+  const normalized = normalizeConfig(config);
+  return `#config=${toBase64Url(JSON.stringify(normalized))}`;
+}
+
+export function decodeConfigFromHash(hash) {
+  if (typeof hash !== "string" || !hash.trim()) return null;
+  const cleaned = hash.startsWith("#") ? hash.slice(1) : hash;
+  const params = new URLSearchParams(cleaned);
+  const rawEncoded = params.get("config");
+  if (!rawEncoded) return null;
+
+  try {
+    const json = fromBase64Url(rawEncoded);
+    const parsed = JSON.parse(json);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const normalized = normalizeConfig(parsed);
+    if (validateNormalizedConfig(normalized)) return null;
+    return normalized;
+  } catch {
+    return null;
+  }
+}
+

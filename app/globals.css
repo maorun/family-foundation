@@ -23,3 +23,15 @@ button,
 input {
   font: inherit;
 }
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  body {
+    background: #ffffff;
+    color: #000000;
+  }
+}

@@ -641,7 +641,8 @@
 }
 
 @media print {
-  .noPrint {
+  .noPrint,
+  .yearFilterRow {
     display: none !important;
   }
 
@@ -656,6 +657,21 @@
     box-shadow: none;
     border: 1px solid #cbd5e1;
     break-inside: avoid;
+  }
+
+  .tableWrap {
+    overflow: visible;
+  }
+
+  .table {
+    min-width: 0;
+    width: 100%;
+    font-size: 11px;
+  }
+
+  .table th,
+  .table td {
+    padding: 6px 8px;
   }
 }
 

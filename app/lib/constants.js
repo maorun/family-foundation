@@ -12,6 +12,8 @@ export const FIELD_DEFINITIONS = [
     min: 0,
     step: "100",
     defaultValue: 25000,
+    helpText:
+      "Einmalige Kosten für die Stiftungsgründung, z. B. Notar, Behörden und erforderliche Kapitalbindung.",
   },
   {
     id: "annualAdminCost",
@@ -27,6 +29,8 @@ export const FIELD_DEFINITIONS = [
     max: 20,
     step: "0.1",
     defaultValue: 2,
+    helpText:
+      "Jährliche Anpassungsrate für Mieteinnahmen und Verwaltungskosten (0 = keine Anpassung, 2 = 2 % p.a. Anstieg ab Jahr 2).",
   },
   {
     id: "loanAmount",
@@ -83,6 +87,7 @@ export const FIELD_DEFINITIONS = [
     step: "0.5",
     defaultValue: 5.0,
     realEstate: true,
+    helpText: "Grunderwerbsteuer-Satz auf den Immobilienkaufpreis.",
   },
   {
     id: "monthlyRent",
@@ -99,6 +104,7 @@ export const FIELD_DEFINITIONS = [
     step: "0.1",
     defaultValue: 2,
     realEstate: true,
+    helpText: "Jährlicher AfA-Satz auf den abschreibungsfähigen Gebäudeanteil.",
   },
   {
     id: "propertyAppreciationRate",
@@ -149,6 +155,8 @@ export const FIELD_DEFINITIONS = [
     min: 0,
     step: "0.1",
     defaultValue: 2.5,
+    helpText:
+      "Gesetzlicher Basiszins zur Berechnung der ETF-Vorabpauschale (Basisertrag = ETF-Wert × 70 % × Basiszins).",
   },
   {
     id: "foundationEtfTaxRate",
@@ -157,6 +165,7 @@ export const FIELD_DEFINITIONS = [
     max: 100,
     step: "0.1",
     defaultValue: 15,
+    helpText: "Steuersatz auf die steuerpflichtigen ETF-Erträge der Stiftung.",
   },
   {
     id: "foundationEtfPartialExemption",
@@ -165,6 +174,8 @@ export const FIELD_DEFINITIONS = [
     max: 100,
     step: "1",
     defaultValue: 80,
+    helpText:
+      "Steuerfreie Teilfreistellung (§ 20 InvStG) für Stiftungs-ETFs, z. B. 80 % für Aktienfonds bei Körperschaften.",
   },
   {
     id: "privateEtfTaxRate",
@@ -173,6 +184,8 @@ export const FIELD_DEFINITIONS = [
     max: 100,
     step: "0.1",
     defaultValue: 26.375,
+    helpText:
+      "Steuersatz auf die steuerpflichtigen ETF-Erträge der Privatperson/Vergleichsrechnung.",
   },
   {
     id: "privateEtfPartialExemption",
@@ -181,6 +194,8 @@ export const FIELD_DEFINITIONS = [
     max: 100,
     step: "1",
     defaultValue: 30,
+    helpText:
+      "Steuerfreie Teilfreistellung (§ 20 InvStG) für private ETFs, z. B. 30 % für Aktienfonds, 15 % für Mischfonds.",
   },
   {
     id: "saverAllowance",
@@ -188,6 +203,7 @@ export const FIELD_DEFINITIONS = [
     min: 0,
     step: "100",
     defaultValue: 1000,
+    helpText: "Jährlicher steuerfreier Freibetrag auf Kapitalerträge der Privatperson.",
   },
   {
     id: "projectionYears",

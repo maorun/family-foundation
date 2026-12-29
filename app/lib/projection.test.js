@@ -1034,3 +1034,54 @@ describe("ETF Teilfreistellung (§ 20 InvStG)", () => {
     );
   });
 });
+
+describe("property appreciation rate", () => {
+  it("compounds property market value in net wealth while keeping AfA based on initial buildingValue", () => {
+    const baseValues = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "400000",
+        loanAmount: "300000",
+        buildingValue: "200000",
+        landValue: "200000",
+        propertyAppreciationRate: "0",
+        projectionYears: "5",
+      },
+      true,
+    );
+    const appreciatedValues = { ...baseValues, propertyAppreciationRate: "3" };
+
+    const baseRes = calculateProjection(
+      createProjectionInput(
+        validateFormValues(baseValues, false).input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        [{ fromYear: 1, rate: 0.42 }],
+        true,
+      ),
+    );
+    const appreciatedRes = calculateProjection(
+      createProjectionInput(
+        validateFormValues(appreciatedValues, false).input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        [{ fromYear: 1, rate: 0.42 }],
+        true,
+      ),
+    );
+
+    const baseYear5 = baseRes.rows[5];
+    const appreciatedYear5 = appreciatedRes.rows[5];
+
+    expect(appreciatedYear5.guvDepreciation).toBe(baseYear5.guvDepreciation);
+    const expectedGain = 400_000 * Math.pow(1.03, 5) - 400_000;
+    expect(appreciatedYear5.foundationWealth - baseYear5.foundationWealth).toBeCloseTo(
+      expectedGain,
+      4,
+    );
+    expect(appreciatedYear5.compareWealth - baseYear5.compareWealth).toBeCloseTo(
+      expectedGain,
+      4,
+    );
+  });
+});

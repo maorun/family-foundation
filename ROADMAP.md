@@ -29,15 +29,6 @@ No open entry.
 
 ## Priority 3
 
-### Property value appreciation rate in real-estate mode
-
-- **Rank:** Feature model. Total 25/40 (use 7, tax 5, harmony 7, safety 6). Effort S. Estimate.
-- **Area:** feature, real-estate, tax.
-- **Code:** `app/lib/projection.js` (`FIELD_DEFINITIONS`, `calculateProjection`), `app/page.js`.
-- **Problem:** The real-estate model does not provide a dedicated annual property appreciation rate while keeping AfA tied to the initial building cost.
-- **Goal:** Add an optional annual property appreciation rate (%) that compounds the market value of the property in the wealth overview while keeping AfA based on the initial `buildingValue`.
-- **Acceptance test:** `app/lib/projection.test.js` checks that AfA remains unchanged when property appreciation is above 0 % and net wealth reflects the appreciated property value.
-
 ### Erbersatzsteuer installment payment option (§ 24 ErbStG)
 
 - **Rank:** Feature model. Total 25/40 (use 7, tax 7, harmony 6, safety 5). Effort M. Estimate.

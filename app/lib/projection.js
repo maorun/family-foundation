@@ -236,6 +236,8 @@ export function calculateProjection(input) {
   ];
 
   for (let year = 1; year <= input.projectionYears; year += 1) {
+    const currentPropertyValue =
+      propertyValue * Math.pow(1 + (input.propertyAppreciationRate ?? 0), year);
     const yearPersonalTaxRate = getPersonalTaxRateForYear(input.personalTaxSteps, year);
     const inflationFactor = Math.pow(1 + input.inflationRate, year - 1);
     const yearlyRent = annualRent * inflationFactor;
@@ -535,7 +537,7 @@ export function calculateProjection(input) {
         input.foundationEtfPartialExemptionRate,
       );
       const netWealthForErbs = foundationOwnsProperty
-        ? foundationCash + foundationEtfLiquidationForErbs + propertyValue - remainingLoan
+        ? foundationCash + foundationEtfLiquidationForErbs + currentPropertyValue - remainingLoan
         : foundationCash + foundationEtfLiquidationForErbs;
       const perChildTaxable = Math.max(
         0,
@@ -807,10 +809,11 @@ export function calculateProjection(input) {
       foundationEtfSaleTax: foundationEtf.saleTax,
       foundationCashFlow,
       taxableResult,
+      propertyMarketValue: currentPropertyValue,
       foundationWealth:
         foundationCash +
         foundationEtf.etfLiquidationValue +
-        (foundationOwnsProperty ? propertyValue : 0) -
+        (foundationOwnsProperty ? currentPropertyValue : 0) -
         remainingLoan -
         erbsRemainingLiability,
       remainingLoan,
@@ -867,7 +870,7 @@ export function calculateProjection(input) {
       erbsInstallmentPaid,
       erbsRemainingLiability,
       // Vergleichsvermögen Privatvermietung
-      compareWealth: privateCash + compareEtf.etfLiquidationValue + propertyValue,
+      compareWealth: privateCash + compareEtf.etfLiquidationValue + currentPropertyValue,
       compareEtfBalance,
       compareEtfLiquidationValue: compareEtf.etfLiquidationValue,
       compareEtfInvestment: compareEtf.etfInvestment,
@@ -888,7 +891,8 @@ export function calculateProjection(input) {
       etfOnlyVorabTax: etfOnlyEtf.vorabTax,
       etfOnlyEtfSaleTax: etfOnlyEtf.saleTax,
       // Vergleichsvermögen Selbstnutzung (Eigennutzung ohne AfA, gesparte Miete)
-      selfUseWealth: selfUseCash + selfUseEtf.etfLiquidationValue + propertyValue - selfUseRemainingKfwLoan,
+      selfUseWealth:
+        selfUseCash + selfUseEtf.etfLiquidationValue + currentPropertyValue - selfUseRemainingKfwLoan,
       selfUseEtfBalance,
       selfUseEtfLiquidationValue: selfUseEtf.etfLiquidationValue,
       selfUseVorabTax: selfUseEtf.vorabTax,

@@ -101,6 +101,15 @@ export const FIELD_DEFINITIONS = [
     realEstate: true,
   },
   {
+    id: "propertyAppreciationRate",
+    label: "Immobilien-Wertsteigerung p.a. (%)",
+    min: 0,
+    max: 20,
+    step: "0.1",
+    defaultValue: 0,
+    realEstate: true,
+  },
+  {
     id: "etfReturnRate",
     label: "ETF-Rendite p.a. (%)",
     min: 0,

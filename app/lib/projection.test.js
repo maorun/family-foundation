@@ -5,6 +5,7 @@ import {
   DEFAULT_PERSONAL_TAX_STEPS,
   DEFAULT_RELATIONSHIP_ID,
   FIELD_DEFINITIONS,
+  FOUNDATION_PRESETS,
   adjustForInflation,
   applyEtfYear,
   calculateAbgeltungsteuerWithChurchTax,
@@ -1419,6 +1420,26 @@ describe("FIELD_DEFINITIONS helpText", () => {
     for (const field of fieldsWithHelp) {
       expect(typeof field.helpText).toBe("string");
       expect(field.helpText.trim().length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("FOUNDATION_PRESETS", () => {
+  it("provides three valid presets that pass validateFormValues", () => {
+    expect(FOUNDATION_PRESETS).toHaveLength(3);
+    for (const preset of FOUNDATION_PRESETS) {
+      const mergedValues = {
+        ...DEFAULT_FORM_VALUES,
+        ...preset.config.formValues,
+      };
+      const effective = getEffectiveFormValues(
+        mergedValues,
+        Boolean(preset.config.includeRealEstate),
+        Boolean(preset.config.includeDistributions),
+      );
+      const validation = validateFormValues(effective, false);
+      expect(validation.invalidIds).toEqual([]);
+      expect(validation.input).not.toBeNull();
     }
   });
 });

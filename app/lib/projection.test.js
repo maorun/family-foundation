@@ -8,6 +8,7 @@ import {
   adjustForInflation,
   applyEtfYear,
   calculateAbgeltungsteuerWithChurchTax,
+  calculateBreakEvenYear,
   calculateGiftTaxByBrackets,
   calculateProjection,
   computeEtfSaleTaxData,
@@ -1246,5 +1247,32 @@ describe("Abgeltungsteuer with Kirchensteuer (§ 32d Abs. 1 EStG)", () => {
     expect(calculateAbgeltungsteuerWithChurchTax(0)).toBeCloseTo(0.26375, 6);
     expect(calculateAbgeltungsteuerWithChurchTax(0.08)).toBeCloseTo(0.27818627, 6);
     expect(calculateAbgeltungsteuerWithChurchTax(0.09)).toBeCloseTo(0.2799511, 6);
+  });
+});
+
+describe("calculateBreakEvenYear", () => {
+  it("detects an early crossover, a late crossover, and no crossover", () => {
+    const earlyRows = [
+      { year: 0, foundationWealth: 80, personAssetPosition: 0, compareWealth: 100, etfOnlyWealth: 100 },
+      { year: 1, foundationWealth: 95, personAssetPosition: 0, compareWealth: 100, etfOnlyWealth: 100 },
+      { year: 2, foundationWealth: 105, personAssetPosition: 0, compareWealth: 100, etfOnlyWealth: 100 },
+    ];
+    expect(calculateBreakEvenYear(earlyRows, "rental", true)).toEqual({ year: 2, index: 2 });
+
+    const lateRows = [
+      { year: 0, foundationWealth: 50, personAssetPosition: 0, etfOnlyWealth: 100 },
+      { year: 1, foundationWealth: 60, personAssetPosition: 0, etfOnlyWealth: 100 },
+      { year: 2, foundationWealth: 80, personAssetPosition: 0, etfOnlyWealth: 100 },
+      { year: 3, foundationWealth: 90, personAssetPosition: 0, etfOnlyWealth: 100 },
+      { year: 4, foundationWealth: 110, personAssetPosition: 0, etfOnlyWealth: 100 },
+    ];
+    expect(calculateBreakEvenYear(lateRows, "etfOnly", false)).toEqual({ year: 4, index: 4 });
+
+    const noCrossoverRows = [
+      { year: 0, foundationWealth: 50, personAssetPosition: 0, compareWealth: 100 },
+      { year: 1, foundationWealth: 60, personAssetPosition: 0, compareWealth: 105 },
+      { year: 2, foundationWealth: 70, personAssetPosition: 0, compareWealth: 110 },
+    ];
+    expect(calculateBreakEvenYear(noCrossoverRows, "rental", true)).toBeNull();
   });
 });

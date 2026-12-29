@@ -26,6 +26,7 @@ import {
   SOLZ_ON_KST,
   adjustForInflation,
   calculateAbgeltungsteuerWithChurchTax,
+  calculateBreakEvenYear,
   calculateProjection,
   createProjectionInput,
   createSvgLinePath,
@@ -483,6 +484,7 @@ export default function Home() {
     ? " — Gründungskosten vom Stifter getragen, kein Abzug"
     : ` − ${formatCurrency(result.foundationSetupCost)} (Gründungskosten)`;
 
+  const breakEvenMatch = calculateBreakEvenYear(result.rows, compareType, includeRealEstate);
   const cards = [
     {
       title: "Gründungskosten gesamt (Jahr 0)",
@@ -619,6 +621,13 @@ export default function Home() {
           : compareType === "selfUse"
             ? `Eigennutzung ohne AfA, kein Mietvorteil (fairer Vergleich)${compareTaxCardDetail}, Sparerpauschbetrag ${formatCurrency(result.input.saverAllowance)}, positive Liquidität in ETF (${formatPercent(result.input.etfReturnRate * 100)}; ETF-Steuer ${formatPercent(result.input.privateEtfTaxRate * 100)}; Teilfreistellung ${formatPercent(result.input.privateEtfPartialExemptionRate * 100)})`
             : `Ohne Stiftung, ohne Darlehen, ohne Verwaltungskosten, Mieteinnahmen zu ${formatPercent(lastYear.personalTaxRate * 100)} versteuert${compareTaxCardDetail}, Sparerpauschbetrag ${formatCurrency(result.input.saverAllowance)}, positive Liquidität in ETF (${formatPercent(result.input.etfReturnRate * 100)}; ETF-Steuer ${formatPercent(result.input.privateEtfTaxRate * 100)}; Teilfreistellung ${formatPercent(result.input.privateEtfPartialExemptionRate * 100)})`,
+    },
+    {
+      title: "Break-Even-Jahr",
+      value: breakEvenMatch ? `Jahr ${breakEvenMatch.year}` : "Nicht erreicht",
+      detail: breakEvenMatch
+        ? `Stiftung + Privatperson überholen ${compareScenarioLabel} ab Jahr ${breakEvenMatch.year}`
+        : `Innerhalb von ${result.input.projectionYears} Jahren kein Break-Even`,
     },
   ].filter((card) => (!card.realEstateOnly || includeRealEstate) && (!card.loanOnly || result.input.loanAmount > 0));
 
@@ -811,14 +820,12 @@ export default function Home() {
           index === 0 || index === allTicks.length - 1 || tick.index % xTickStep === 0,
       );
 
-    const breakEvenIndex = result.rows.findIndex(
-      (row, index) => index >= 1 && row.foundationWealth + row.personAssetPosition >= getActiveCompareWealth(row, compareType, includeRealEstate),
-    );
+    const breakEvenResult = calculateBreakEvenYear(result.rows, compareType, includeRealEstate);
     const breakEven =
-      breakEvenIndex >= 0
+      breakEvenResult !== null
         ? {
-            year: result.rows[breakEvenIndex].year,
-            x: xFromIndex(breakEvenIndex),
+            year: breakEvenResult.year,
+            x: xFromIndex(breakEvenResult.index),
           }
         : null;
 

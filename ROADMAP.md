@@ -29,15 +29,6 @@ No open entry.
 
 ## Priority 3
 
-### Automated service worker cache versioning
-
-- **Rank:** Maintenance model. Total 22/40 (reach 5, safety 8, speed 5, unblocks 4). Effort S. Estimate.
-- **Area:** pwa, tech-debt.
-- **Code:** `public/sw.js` (`CACHE_NAME`), `next.config.mjs`, `package.json`.
-- **Problem:** `public/sw.js` hardcodes `CACHE_NAME = "family-foundation-v1"`. New builds deployed without updating that string can serve stale cached assets.
-- **Goal:** Inject or generate a build-specific cache version during `npm run build` so each release invalidates older service worker caches.
-- **Acceptance test:** `npm run build` produces a distinct cache key for new builds and `activate` deletes older caches.
-
 ### Break-even year indicator for foundation vs. private wealth
 
 - **Rank:** Feature model. Total 22/40 (use 7, tax 2, harmony 7, safety 6). Effort S. Estimate.

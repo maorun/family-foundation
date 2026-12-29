@@ -1,3 +1,5 @@
+import { execSync } from "node:child_process";
+
 const ContentSecurityPolicy = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
@@ -12,8 +14,24 @@ const ContentSecurityPolicy = [
   "upgrade-insecure-requests",
 ].join('; ');
 
+function resolveBuildId() {
+  if (process.env.VERCEL_GIT_COMMIT_SHA) {
+    return process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 8);
+  }
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim();
+  } catch {
+    return process.env.npm_package_version ?? "1";
+  }
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: {
+    NEXT_PUBLIC_BUILD_ID: resolveBuildId(),
+  },
   async headers() {
     return [
       {

@@ -1,4 +1,5 @@
-const CACHE_NAME = "family-foundation-v1";
+const CACHE_VERSION = new URL(self.location.href).searchParams.get("v") || "1";
+const CACHE_NAME = `family-foundation-${CACHE_VERSION}`;
 const CORE_ASSETS = [
   "/",
   "/manifest.webmanifest",

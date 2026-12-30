@@ -82,6 +82,9 @@ export function normalizeConfig(rawConfig = {}) {
       safeConfig.directShareHoldingPercent !== undefined
         ? String(safeConfig.directShareHoldingPercent)
         : "10",
+    includeSonderAfa7b: Boolean(safeConfig.includeSonderAfa7b ?? false),
+    livingAreaSqm:
+      safeConfig.livingAreaSqm !== undefined ? String(safeConfig.livingAreaSqm) : "100",
     destinatarProfiles: Array.isArray(safeConfig.destinatarProfiles)
       ? safeConfig.destinatarProfiles.map((p, idx) => ({
           name: typeof p?.name === "string" ? p.name : `Destinatär ${idx + 1}`,

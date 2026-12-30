@@ -20,6 +20,7 @@ import {
   calculateOptimalDistributionSplit,
   calculateProjection,
   calculateSensitivityMatrix2D,
+  calculateSonderAfa7b,
   calculateStructureCostVsTaxSavings,
   calculateTaxBreakdown,
   computeEtfSaleTaxData,
@@ -2224,5 +2225,69 @@ describe("calculateBestPropertySaleYear", () => {
     expect(analysis.yearlySales[10].privateSaleTax).toBe(0);
     expect(analysis.bestFoundationYear.year).toBeGreaterThanOrEqual(1);
     expect(analysis.bestPrivateYear.year).toBeGreaterThanOrEqual(11);
+  });
+});
+
+describe("Sonder-AfA for new rental housing (§ 7b EStG)", () => {
+  it("adds 5 % special depreciation for years 1 to 4, stops in year 5, and blocks buildings above 5,200 €/m²", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "1000000",
+        loanAmount: "0",
+        buildingValue: "450000", // 4,500 €/m² at 100 m² -> eligible, base capped at 4,000 €/m² = 400,000 €
+        landValue: "100000",
+        realEstateTaxRate: "0",
+        depreciationRate: "3",
+        projectionYears: "6",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+      false,
+      false,
+      false,
+      [],
+      false,
+      false,
+      1,
+      true,
+      [],
+      "linear",
+      [],
+      0,
+      [],
+      false,
+      null,
+      null,
+      { enabled: true, livingAreaSqm: 100 },
+    );
+    const result = calculateProjection(input);
+
+    // Normal AfA = 450,000 * 3% = 13,500; Sonder-AfA = 400,000 * 5% = 20,000 -> total 33,500 in years 1..4
+    for (let y = 1; y <= 4; y += 1) {
+      expect(result.rows[y].guvDepreciation).toBeCloseTo(33500, 2);
+    }
+    // Year 5: only normal AfA = 13,500
+    expect(result.rows[5].guvDepreciation).toBeCloseTo(13500, 2);
+
+    // Above 5,200 €/m² cost limit -> 0 Sonder-AfA
+    expect(
+      calculateSonderAfa7b({
+        enabled: true,
+        livingAreaSqm: 100,
+        buildingValue: 530000, // 5,300 €/m² > 5,200 €/m²
+        ownershipYear: 1,
+        remainingValue: 530000,
+      }),
+    ).toBe(0);
   });
 });

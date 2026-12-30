@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Sonder-AfA for new rental housing
-
-- **Rank:** Feature model. Total 28/40 (use 6, tax 8, harmony 7, safety 7). Effort S. Estimate.
-- **Area:** real-estate, tax.
-- **Code:** `app/lib/projection.js`, `app/lib/constants.js`, `app/page.js`.
-- **Problem:** § 7b EStG gives 5 % special depreciation for 4 years on new rental housing below a cost limit. The app does not model it.
-- **Goal:** Add a Sonder-AfA option. Check the cost limit and the limit of the assessment base. Add the special depreciation to the normal depreciation.
-- **Acceptance test:** A unit test checks the depreciation for years 1 to 5. A building above the cost limit gets no special depreciation.
-
 ### Minimum capital for break-even
 
 - **Rank:** Feature model. Total 28/40 (use 8, tax 4, harmony 8, safety 8). Effort M. Estimate.

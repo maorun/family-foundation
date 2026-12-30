@@ -11,6 +11,10 @@ import {
   ETF_VORABPAUSCHALE_BASIS_FACTOR,
   KST_COMBINED_RATE,
   SOLZ_ON_KST,
+  SONDER_AFA_7B_BASE_LIMIT_PER_SQM,
+  SONDER_AFA_7B_COST_LIMIT_PER_SQM,
+  SONDER_AFA_7B_RATE,
+  SONDER_AFA_7B_YEARS,
   getEffectiveFormValues,
 } from "./constants";
 import {
@@ -83,6 +87,35 @@ export function calculateYearlyDepreciation({
     switchedToLinear: false,
     fixedLinearAmount: 0,
   };
+}
+
+/**
+ * Computes § 7b EStG Sonder-AfA (5 % p.a. for 4 years) for new rental housing
+ * if construction cost per sqm does not exceed 5,200 €/m², capped at 4,000 €/m² base.
+ */
+export function calculateSonderAfa7b({
+  enabled = false,
+  livingAreaSqm = 0,
+  buildingValue = 0,
+  ownershipYear = 0,
+  remainingValue = 0,
+}) {
+  if (
+    !enabled ||
+    ownershipYear < 1 ||
+    ownershipYear > SONDER_AFA_7B_YEARS ||
+    remainingValue <= 0 ||
+    livingAreaSqm <= 0 ||
+    buildingValue <= 0
+  ) {
+    return 0;
+  }
+  const costPerSqm = buildingValue / livingAreaSqm;
+  if (costPerSqm > SONDER_AFA_7B_COST_LIMIT_PER_SQM) {
+    return 0;
+  }
+  const assessmentBase = Math.min(buildingValue, livingAreaSqm * SONDER_AFA_7B_BASE_LIMIT_PER_SQM);
+  return Math.min(remainingValue, assessmentBase * SONDER_AFA_7B_RATE);
 }
 
 /**
@@ -598,7 +631,14 @@ export function calculateProjection(input) {
         switchedToLinear: foundationAfaSwitched,
         fixedLinearAmount: foundationAfaFixedLinear,
       });
-      annualDepreciation = foundationDep.amount;
+      const foundationSonderAfa = calculateSonderAfa7b({
+        enabled: Boolean(input.sonderAfa7b?.enabled),
+        livingAreaSqm: input.sonderAfa7b?.livingAreaSqm ?? 0,
+        buildingValue: input.buildingValue,
+        ownershipYear: year - (purchaseYear ?? 0),
+        remainingValue: Math.max(0, remainingDepreciableBuildingValue - foundationDep.amount),
+      });
+      annualDepreciation = foundationDep.amount + foundationSonderAfa;
       foundationAfaSwitched = foundationDep.switchedToLinear;
       foundationAfaFixedLinear = foundationDep.fixedLinearAmount;
       taxableResult =
@@ -763,7 +803,14 @@ export function calculateProjection(input) {
       switchedToLinear: privateAfaSwitched,
       fixedLinearAmount: privateAfaFixedLinear,
     });
-    const privateDepreciation = privateDep.amount;
+    const privateSonderAfa = calculateSonderAfa7b({
+      enabled: Boolean(input.sonderAfa7b?.enabled),
+      livingAreaSqm: input.sonderAfa7b?.livingAreaSqm ?? 0,
+      buildingValue: input.buildingValue,
+      ownershipYear: year,
+      remainingValue: Math.max(0, privateRemainingDepreciableBuilding - privateDep.amount),
+    });
+    const privateDepreciation = privateDep.amount + privateSonderAfa;
     privateAfaSwitched = privateDep.switchedToLinear;
     privateAfaFixedLinear = privateDep.fixedLinearAmount;
     const privateTaxableRentalIncome = yearlyRent - privateDepreciation - privateMaintFullDeduction - privateMaintSpreadDeduction;

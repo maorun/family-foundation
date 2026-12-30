@@ -132,6 +132,12 @@ function calculateResultFromConfig(config) {
             holdingPercent: Math.max(0, parseNumber(normalized.directShareHoldingPercent) ?? 0),
           }
         : null,
+      normalized.includeSonderAfa7b
+        ? {
+            enabled: true,
+            livingAreaSqm: Math.max(0, parseNumber(normalized.livingAreaSqm) ?? 0),
+          }
+        : null,
     ),
   );
 }
@@ -169,6 +175,8 @@ function toScenarioConfig(state) {
     directShareDividendYield: state.directShareDividendYield,
     directSharePriceGrowth: state.directSharePriceGrowth,
     directShareHoldingPercent: state.directShareHoldingPercent,
+    includeSonderAfa7b: state.includeSonderAfa7b,
+    livingAreaSqm: state.livingAreaSqm,
     destinatarProfiles: state.destinatarProfiles,
     additionalEndowments: state.additionalEndowments,
     maintenanceEvents: state.maintenanceEvents,
@@ -356,6 +364,8 @@ export default function Home() {
       directShareDividendYield,
       directSharePriceGrowth,
       directShareHoldingPercent,
+      includeSonderAfa7b,
+      livingAreaSqm,
       destinatarProfiles,
       additionalEndowments,
       maintenanceEvents,
@@ -397,6 +407,8 @@ export default function Home() {
     directShareDividendYield: "3",
     directSharePriceGrowth: "5",
     directShareHoldingPercent: "10",
+    includeSonderAfa7b: false,
+    livingAreaSqm: "100",
     destinatarProfiles: [
       { name: "Destinatär 1", allowance: "1000", ratio: "1", personalTaxRate: "" },
       { name: "Destinatär 2", allowance: "1000", ratio: "1", personalTaxRate: "" },
@@ -567,6 +579,8 @@ export default function Home() {
               directShareDividendYield,
               directSharePriceGrowth,
               directShareHoldingPercent,
+              includeSonderAfa7b,
+              livingAreaSqm,
               destinatarProfiles,
               additionalEndowments,
               maintenanceEvents,
@@ -611,6 +625,8 @@ export default function Home() {
     directShareDividendYield,
     directSharePriceGrowth,
     directShareHoldingPercent,
+    includeSonderAfa7b,
+    livingAreaSqm,
     destinatarProfiles,
     additionalEndowments,
     maintenanceEvents,
@@ -1553,6 +1569,26 @@ export default function Home() {
   function handleDirectShareFieldChange(field, value) {
     setState((currentState) => {
       const nextState = { ...currentState, [field]: value };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleSonderAfa7bToggle(checked) {
+    setState((currentState) => {
+      const nextState = { ...currentState, includeSonderAfa7b: checked };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleLivingAreaChange(value) {
+    setState((currentState) => {
+      const nextState = { ...currentState, livingAreaSqm: value };
       return {
         ...nextState,
         result: calculateResultFromConfig(toScenarioConfig(nextState)),
@@ -2930,6 +2966,45 @@ export default function Home() {
                         ))}
                       </select>
                     </div>
+                    <div className={styles.checkboxRow}>
+                      <input
+                        id="includeSonderAfa7b"
+                        type="checkbox"
+                        checked={includeSonderAfa7b}
+                        onChange={(event) => handleSonderAfa7bToggle(event.target.checked)}
+                        className={styles.checkbox}
+                      />
+                      <label htmlFor="includeSonderAfa7b" className={styles.checkboxLabel}>
+                        Sonder-AfA Mietwohnungsneubau (§ 7b EStG: 5 % p.a. für 4 Jahre)
+                      </label>
+                    </div>
+                    {includeSonderAfa7b && (() => {
+                      const sqm = Math.max(0, parseNumber(livingAreaSqm) ?? 0);
+                      const costPerSqm = sqm > 0 ? result.input.buildingValue / sqm : 0;
+                      const exceedsLimit = sqm > 0 && costPerSqm > 5200;
+                      return (
+                        <div className={styles.fieldGroup}>
+                          <label htmlFor="livingAreaSqm" className={styles.fieldLabel}>
+                            Wohnfläche (m²)
+                          </label>
+                          <input
+                            id="livingAreaSqm"
+                            type="number"
+                            min="1"
+                            step="5"
+                            value={livingAreaSqm}
+                            onChange={(event) => handleLivingAreaChange(event.target.value)}
+                            className={styles.fieldInput}
+                          />
+                          {exceedsLimit && (
+                            <p className={styles.validationMessage}>
+                              Hinweis (§ 7b EStG): Baukosten {formatCurrency(costPerSqm)}/m² überschreiten
+                              die Obergrenze von 5.200 €/m² — keine Sonder-AfA möglich.
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {/* Gesamter Immobilienwert + Slider */}
                     <div className={styles.propertyValueSection}>
                       <h3 className={styles.inputSectionTitle}>Immobilienwert</h3>

@@ -273,6 +273,7 @@ export function createProjectionInput(
   destinatarUseGuenstigerpruefung = false,
   destinatarPersonalTaxRate = null,
   directSharePortfolio = null,
+  sonderAfa7b = null,
 ) {
   return {
     ...validatedInput,
@@ -297,6 +298,7 @@ export function createProjectionInput(
     destinatarUseGuenstigerpruefung,
     destinatarPersonalTaxRate,
     directSharePortfolio,
+    sonderAfa7b,
   };
 }
 

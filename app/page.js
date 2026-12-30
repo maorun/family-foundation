@@ -33,6 +33,7 @@ import {
   calculateBestPropertySaleYear,
   calculateBreakEvenYear,
   calculateDistributingVsAccumulatingComparison,
+  calculateEtfCostComparison,
   calculateOptimalDistributionSplit,
   calculateProjection,
   calculateSensitivityMatrix2D,
@@ -139,6 +140,21 @@ function calculateResultFromConfig(config) {
             livingAreaSqm: Math.max(0, parseNumber(normalized.livingAreaSqm) ?? 0),
           }
         : null,
+      {
+        remainingUsefulLifeYears: Math.max(
+          0,
+          parseNumber(normalized.remainingUsefulLifeYears) ?? 0,
+        ),
+        inventoryValue: Math.max(0, parseNumber(normalized.inventoryValue) ?? 0),
+        inventoryUsefulLifeYears: Math.max(
+          1,
+          Math.round(parseNumber(normalized.inventoryUsefulLifeYears) ?? 10),
+        ),
+        annualRunningPropertyCost: Math.max(
+          0,
+          parseNumber(normalized.annualRunningPropertyCost) ?? 0,
+        ),
+      },
     ),
   );
 }
@@ -168,6 +184,7 @@ function toScenarioConfig(state) {
     depreciationMethod: state.depreciationMethod,
     etfType: state.etfType,
     etfDistributionYield: state.etfDistributionYield,
+    comparisonEtfCostRatio: state.comparisonEtfCostRatio,
     useCustomDistributionSplit: state.useCustomDistributionSplit,
     destinatarUseGuenstigerpruefung: state.destinatarUseGuenstigerpruefung,
     destinatarPersonalTaxRate: state.destinatarPersonalTaxRate,
@@ -178,6 +195,10 @@ function toScenarioConfig(state) {
     directShareHoldingPercent: state.directShareHoldingPercent,
     includeSonderAfa7b: state.includeSonderAfa7b,
     livingAreaSqm: state.livingAreaSqm,
+    remainingUsefulLifeYears: state.remainingUsefulLifeYears,
+    inventoryValue: state.inventoryValue,
+    inventoryUsefulLifeYears: state.inventoryUsefulLifeYears,
+    annualRunningPropertyCost: state.annualRunningPropertyCost,
     destinatarProfiles: state.destinatarProfiles,
     additionalEndowments: state.additionalEndowments,
     maintenanceEvents: state.maintenanceEvents,
@@ -367,6 +388,11 @@ export default function Home() {
       directShareHoldingPercent,
       includeSonderAfa7b,
       livingAreaSqm,
+      remainingUsefulLifeYears,
+      inventoryValue,
+      inventoryUsefulLifeYears,
+      annualRunningPropertyCost,
+      comparisonEtfCostRatio,
       destinatarProfiles,
       additionalEndowments,
       maintenanceEvents,
@@ -400,6 +426,7 @@ export default function Home() {
     depreciationMethod: "linear",
     etfType: "accumulating",
     etfDistributionYield: "2",
+    comparisonEtfCostRatio: "0.2",
     useCustomDistributionSplit: false,
     destinatarUseGuenstigerpruefung: false,
     destinatarPersonalTaxRate: "14",
@@ -410,6 +437,10 @@ export default function Home() {
     directShareHoldingPercent: "10",
     includeSonderAfa7b: false,
     livingAreaSqm: "100",
+    remainingUsefulLifeYears: "",
+    inventoryValue: "0",
+    inventoryUsefulLifeYears: "10",
+    annualRunningPropertyCost: "0",
     destinatarProfiles: [
       { name: "Destinatär 1", allowance: "1000", ratio: "1", personalTaxRate: "" },
       { name: "Destinatär 2", allowance: "1000", ratio: "1", personalTaxRate: "" },
@@ -584,6 +615,11 @@ export default function Home() {
               directShareHoldingPercent,
               includeSonderAfa7b,
               livingAreaSqm,
+              remainingUsefulLifeYears,
+              inventoryValue,
+              inventoryUsefulLifeYears,
+              annualRunningPropertyCost,
+              comparisonEtfCostRatio,
               destinatarProfiles,
               additionalEndowments,
               maintenanceEvents,
@@ -620,6 +656,7 @@ export default function Home() {
     depreciationMethod,
     etfType,
     etfDistributionYield,
+    comparisonEtfCostRatio,
     useCustomDistributionSplit,
     destinatarUseGuenstigerpruefung,
     destinatarPersonalTaxRate,
@@ -630,6 +667,10 @@ export default function Home() {
     directShareHoldingPercent,
     includeSonderAfa7b,
     livingAreaSqm,
+    remainingUsefulLifeYears,
+    inventoryValue,
+    inventoryUsefulLifeYears,
+    annualRunningPropertyCost,
     destinatarProfiles,
     additionalEndowments,
     maintenanceEvents,
@@ -1592,6 +1633,16 @@ export default function Home() {
   function handleLivingAreaChange(value) {
     setState((currentState) => {
       const nextState = { ...currentState, livingAreaSqm: value };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleConfigFieldChange(field, value) {
+    setState((currentState) => {
+      const nextState = { ...currentState, [field]: value };
       return {
         ...nextState,
         result: calculateResultFromConfig(toScenarioConfig(nextState)),
@@ -2732,6 +2783,44 @@ export default function Home() {
               </div>
             );
           })()}
+          {(() => {
+            const compRatio = Math.max(0, parseNumber(comparisonEtfCostRatio) ?? 0.2) / 100;
+            const terComp = calculateEtfCostComparison(result.input, {
+              comparisonCostRatio: compRatio,
+              compareType,
+              includeRealEstate,
+            });
+            return (
+              <div className={styles.fieldGroup}>
+                <label htmlFor="comparisonEtfCostRatio" className={styles.fieldLabel}>
+                  Vergleichs-TER ETF p.a. (%)
+                </label>
+                <input
+                  id="comparisonEtfCostRatio"
+                  type="number"
+                  min="0"
+                  max="5"
+                  step="0.05"
+                  value={comparisonEtfCostRatio}
+                  onChange={(event) =>
+                    handleConfigFieldChange("comparisonEtfCostRatio", event.target.value)
+                  }
+                  className={styles.fieldInput}
+                />
+                <p className={styles.hint}>
+                  ETF-Kosten ({formatPercent(terComp.baseCostRatio * 100)} vs.{" "}
+                  {formatPercent(terComp.comparisonCostRatio * 100)}):{" "}
+                  <strong>{formatCurrency(terComp.baseTotalCost)}</strong> vs.{" "}
+                  <strong>{formatCurrency(terComp.comparisonTotalCost)}</strong> — Endvermögens-Effekt
+                  Familie:{" "}
+                  <strong>
+                    {terComp.familyWealthDifference >= 0 ? "+" : "−"}
+                    {formatCurrency(Math.abs(terComp.familyWealthDifference))}
+                  </strong>
+                </p>
+              </div>
+            );
+          })()}
           <div className={styles.checkboxRow}>
             <input
               id="includeDirectShares"
@@ -3008,6 +3097,79 @@ export default function Home() {
                         </div>
                       );
                     })()}
+                    <div className={styles.grid}>
+                      <div className={styles.fieldGroup}>
+                        <label htmlFor="remainingUsefulLifeYears" className={styles.fieldLabel}>
+                          Kürzere Restnutzungsdauer (Jahre, optional)
+                        </label>
+                        <input
+                          id="remainingUsefulLifeYears"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="1"
+                          placeholder="Standard-AfA"
+                          value={remainingUsefulLifeYears}
+                          onChange={(event) =>
+                            handleConfigFieldChange("remainingUsefulLifeYears", event.target.value)
+                          }
+                          className={styles.fieldInput}
+                        />
+                        <p className={styles.hint}>
+                          Hinweis (§ 7 Abs. 4 Satz 2 EStG): Für eine kürzere Restnutzungsdauer
+                          verlangt das Finanzamt ein entsprechendes Gutachten.
+                        </p>
+                      </div>
+                      <div className={styles.fieldGroup}>
+                        <label htmlFor="inventoryValue" className={styles.fieldLabel}>
+                          Separater Inventarpreis, z. B. Küche (€, GrESt-frei)
+                        </label>
+                        <input
+                          id="inventoryValue"
+                          type="number"
+                          min="0"
+                          step="1000"
+                          value={inventoryValue}
+                          onChange={(event) =>
+                            handleConfigFieldChange("inventoryValue", event.target.value)
+                          }
+                          className={styles.fieldInput}
+                        />
+                      </div>
+                      <div className={styles.fieldGroup}>
+                        <label htmlFor="inventoryUsefulLifeYears" className={styles.fieldLabel}>
+                          Nutzungsdauer Inventar (Jahre)
+                        </label>
+                        <input
+                          id="inventoryUsefulLifeYears"
+                          type="number"
+                          min="1"
+                          max="50"
+                          step="1"
+                          value={inventoryUsefulLifeYears}
+                          onChange={(event) =>
+                            handleConfigFieldChange("inventoryUsefulLifeYears", event.target.value)
+                          }
+                          className={styles.fieldInput}
+                        />
+                      </div>
+                      <div className={styles.fieldGroup}>
+                        <label htmlFor="annualRunningPropertyCost" className={styles.fieldLabel}>
+                          Nicht umlagefähige laufende Immobilienkosten p.a. (€)
+                        </label>
+                        <input
+                          id="annualRunningPropertyCost"
+                          type="number"
+                          min="0"
+                          step="100"
+                          value={annualRunningPropertyCost}
+                          onChange={(event) =>
+                            handleConfigFieldChange("annualRunningPropertyCost", event.target.value)
+                          }
+                          className={styles.fieldInput}
+                        />
+                      </div>
+                    </div>
                     {/* Gesamter Immobilienwert + Slider */}
                     <div className={styles.propertyValueSection}>
                       <h3 className={styles.inputSectionTitle}>Immobilienwert</h3>

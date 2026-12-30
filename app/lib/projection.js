@@ -246,6 +246,13 @@ export function calculateProjection(input) {
     }
   }
   const realEstateTax = propertyValue * input.realEstateTaxRate;
+  const inventoryValue = Math.max(0, input.inventoryValue ?? 0);
+  const inventoryUsefulLifeYears = Math.max(1, Math.round(input.inventoryUsefulLifeYears ?? 10));
+  const annualRunningPropertyCost = Math.max(0, input.annualRunningPropertyCost ?? 0);
+  const effectiveLinearDepreciationRate =
+    (input.remainingUsefulLifeYears ?? 0) > 0
+      ? 1 / input.remainingUsefulLifeYears
+      : input.depreciationRate;
   const acquisitionMaintenanceLimit = 0.15 * input.buildingValue;
   const acquisitionMaintenanceFirst3YearsTotal = (input.maintenanceEvents ?? [])
     .filter((e) => e.year >= 1 && e.year <= 3)
@@ -271,7 +278,13 @@ export function calculateProjection(input) {
     (input.comparePaysRealEstateTax ? realEstateTaxBuildingPortion : 0);
 
   const initialCash =
-    input.initialCapital - giftTax - foundationEffectiveSetupCost + input.loanAmount - propertyValue - realEstateTax;
+    input.initialCapital -
+    giftTax -
+    foundationEffectiveSetupCost +
+    input.loanAmount -
+    propertyValue -
+    inventoryValue -
+    realEstateTax;
 
   // Deferred purchase: if there is not enough money even with the loan, invest in ETF first
   // and buy the property once the ETF has grown enough to cover property + transfer tax
@@ -296,6 +309,7 @@ export function calculateProjection(input) {
   let foundationEtfTaxedGains = 0;
   let remainingLoan = deferredPurchase ? 0 : input.loanAmount;
   let remainingDepreciableBuildingValue = deferredPurchase ? 0 : depreciableBuildingBase;
+  let remainingInventoryValue = deferredPurchase ? 0 : inventoryValue;
   // Tracks the total depreciable base including AfA-qualifying maintenance additions
   let effectiveDepreciableBase = deferredPurchase ? 0 : depreciableBuildingBase;
   let foundationAfaSwitched = false;
@@ -325,12 +339,13 @@ export function calculateProjection(input) {
   // Kein Schenkungssteuerabzug, Mieteinnahmen zum persönlichen Steuersatz besteuert,
   // kein Darlehen, keine Verwaltungskosten
   let privateCash =
-    input.initialCapital + input.loanAmount - propertyValue - privateRealEstateTax;
+    input.initialCapital + input.loanAmount - propertyValue - inventoryValue - privateRealEstateTax;
   let compareEtfBalance = 0;
   let compareEtfContributions = 0;
   let compareEtfTaxedGains = 0;
   let compareEtfLossCarryforward = 0;
   let privateRemainingDepreciableBuilding = privateDepreciableBuildingBase;
+  let privateRemainingInventoryValue = inventoryValue;
   // Tracks the total depreciable base for the private comparison including AfA-qualifying maintenance
   let privateEffectiveDepreciableBase = privateDepreciableBuildingBase;
   let privateAfaSwitched = false;
@@ -468,6 +483,12 @@ export function calculateProjection(input) {
       foundationDirectShareLiquidationValue: foundationDirectShareBalance,
       directShareDividendKst: 0,
       directShareDividendGewSt: 0,
+      foundationEtfCostPaid: 0,
+      personEtfCostPaid: 0,
+      compareEtfCostPaid: 0,
+      etfOnlyEtfCostPaid: 0,
+      selfUseEtfCostPaid: 0,
+      guvRunningPropertyCost: 0,
     },
   ];
 
@@ -478,6 +499,7 @@ export function calculateProjection(input) {
     const inflationFactor = Math.pow(1 + input.inflationRate, year - 1);
     const yearlyRent = annualRent * inflationFactor;
     const yearlyAdminCost = input.annualAdminCost * inflationFactor;
+    const yearlyRunningPropertyCost = annualRunningPropertyCost * inflationFactor;
 
     let additionalEndowmentGross = 0;
     let additionalEndowmentGiftTax = 0;
@@ -506,9 +528,9 @@ export function calculateProjection(input) {
         input.foundationEtfPartialExemptionRate,
       );
 
-      if (currentEtfLiq + input.loanAmount >= propertyValue + realEstateTax) {
+      if (currentEtfLiq + input.loanAmount >= propertyValue + inventoryValue + realEstateTax) {
         // Sell the portion of ETF needed to cover what the loan does not
-        const neededFromEtf = Math.max(0, propertyValue + realEstateTax - input.loanAmount);
+        const neededFromEtf = Math.max(0, propertyValue + inventoryValue + realEstateTax - input.loanAmount);
         if (neededFromEtf > 0 && foundationEtfBalance > 0) {
           const saleResult = computePartialEtfSale(
             neededFromEtf,
@@ -529,9 +551,10 @@ export function calculateProjection(input) {
 
         // Take loan and buy property
         foundationCash += input.loanAmount;
-        foundationCash -= propertyValue + realEstateTax;
+        foundationCash -= propertyValue + inventoryValue + realEstateTax;
         remainingLoan = input.loanAmount;
         remainingDepreciableBuildingValue = depreciableBuildingBase;
+        remainingInventoryValue = inventoryValue;
         effectiveDepreciableBase = depreciableBuildingBase;
         foundationOwnsProperty = true;
         purchaseYear = year;
@@ -626,7 +649,7 @@ export function calculateProjection(input) {
         method: input.depreciationMethod ?? "linear",
         remainingValue: remainingDepreciableBuildingValue,
         initialBase: effectiveDepreciableBase,
-        linearRate: input.depreciationRate,
+        linearRate: effectiveLinearDepreciationRate,
         ownershipYear: year - (purchaseYear ?? 0),
         switchedToLinear: foundationAfaSwitched,
         fixedLinearAmount: foundationAfaFixedLinear,
@@ -638,12 +661,18 @@ export function calculateProjection(input) {
         ownershipYear: year - (purchaseYear ?? 0),
         remainingValue: Math.max(0, remainingDepreciableBuildingValue - foundationDep.amount),
       });
-      annualDepreciation = foundationDep.amount + foundationSonderAfa;
+      const foundationBuildingDep = foundationDep.amount + foundationSonderAfa;
+      const foundationInventoryDep = Math.min(
+        remainingInventoryValue,
+        inventoryValue / inventoryUsefulLifeYears,
+      );
+      annualDepreciation = foundationBuildingDep + foundationInventoryDep;
       foundationAfaSwitched = foundationDep.switchedToLinear;
       foundationAfaFixedLinear = foundationDep.fixedLinearAmount;
       taxableResult =
         yearlyRent -
         yearlyAdminCost -
+        yearlyRunningPropertyCost -
         annualInterest -
         annualDepreciation -
         maintenanceFullDeduction -
@@ -653,6 +682,7 @@ export function calculateProjection(input) {
       foundationCashFlow =
         yearlyRent -
         yearlyAdminCost -
+        yearlyRunningPropertyCost -
         annualInterest -
         maintenanceCashOut;
       const availableCashBeforeRepayment = foundationCash + foundationCashFlow;
@@ -707,8 +737,9 @@ export function calculateProjection(input) {
       remainingLoan -= scheduledRepayment + extraRepayment;
       remainingDepreciableBuildingValue = Math.max(
         0,
-        remainingDepreciableBuildingValue - annualDepreciation,
+        remainingDepreciableBuildingValue - foundationBuildingDep,
       );
+      remainingInventoryValue = Math.max(0, remainingInventoryValue - foundationInventoryDep);
       personCash += lenderNetCashFlow;
       if (input.lenderIsTenant && !input.tenantRentFromExternalFunds) {
         personRentPaidFromAssets = annualRent;
@@ -798,7 +829,7 @@ export function calculateProjection(input) {
       method: input.depreciationMethod ?? "linear",
       remainingValue: privateRemainingDepreciableBuilding,
       initialBase: privateEffectiveDepreciableBase,
-      linearRate: input.depreciationRate,
+      linearRate: effectiveLinearDepreciationRate,
       ownershipYear: year,
       switchedToLinear: privateAfaSwitched,
       fixedLinearAmount: privateAfaFixedLinear,
@@ -810,15 +841,29 @@ export function calculateProjection(input) {
       ownershipYear: year,
       remainingValue: Math.max(0, privateRemainingDepreciableBuilding - privateDep.amount),
     });
-    const privateDepreciation = privateDep.amount + privateSonderAfa;
+    const privateBuildingDep = privateDep.amount + privateSonderAfa;
+    const privateInventoryDep = Math.min(
+      privateRemainingInventoryValue,
+      inventoryValue / inventoryUsefulLifeYears,
+    );
+    const privateDepreciation = privateBuildingDep + privateInventoryDep;
     privateAfaSwitched = privateDep.switchedToLinear;
     privateAfaFixedLinear = privateDep.fixedLinearAmount;
-    const privateTaxableRentalIncome = yearlyRent - privateDepreciation - privateMaintFullDeduction - privateMaintSpreadDeduction;
+    const privateTaxableRentalIncome =
+      yearlyRent -
+      yearlyRunningPropertyCost -
+      privateDepreciation -
+      privateMaintFullDeduction -
+      privateMaintSpreadDeduction;
     const privateIncomeTax = privateTaxableRentalIncome * yearPersonalTaxRate;
-    privateCash += yearlyRent - privateIncomeTax;
+    privateCash += yearlyRent - yearlyRunningPropertyCost - privateIncomeTax;
     privateRemainingDepreciableBuilding = Math.max(
       0,
-      privateRemainingDepreciableBuilding - privateDepreciation,
+      privateRemainingDepreciableBuilding - privateBuildingDep,
+    );
+    privateRemainingInventoryValue = Math.max(
+      0,
+      privateRemainingInventoryValue - privateInventoryDep,
     );
 
     const buildingDepreciableValue = remainingDepreciableBuildingValue;
@@ -1315,6 +1360,12 @@ export function calculateProjection(input) {
       foundationDirectShareLiquidationValue,
       directShareDividendKst,
       directShareDividendGewSt,
+      foundationEtfCostPaid: foundationEtf.etfCostPaid,
+      personEtfCostPaid: personEtf.etfCostPaid,
+      compareEtfCostPaid: compareEtf.etfCostPaid,
+      etfOnlyEtfCostPaid: etfOnlyEtf.etfCostPaid,
+      selfUseEtfCostPaid: selfUseEtf.etfCostPaid,
+      guvRunningPropertyCost: foundationOwnsProperty ? yearlyRunningPropertyCost : 0,
     });
   }
 
@@ -1354,9 +1405,10 @@ export function calculateProjection(input) {
     purchaseYear,
     annualDepreciationBase:
       depreciableBuildingBase *
-      ((input.depreciationMethod ?? "linear") === "degressive"
-        ? DEGRESSIVE_AFA_RATE
-        : input.depreciationRate),
+        ((input.depreciationMethod ?? "linear") === "degressive"
+          ? DEGRESSIVE_AFA_RATE
+          : effectiveLinearDepreciationRate) +
+      (inventoryValue > 0 ? inventoryValue / inventoryUsefulLifeYears : 0),
     propertyExitComparison,
     acquisitionMaintenanceLimit,
     acquisitionMaintenanceFirst3YearsTotal,
@@ -1893,6 +1945,61 @@ export function findBreakEvenGoalSeek(
   }
 
   return { found: true, value: hi, targetYear: clampedYear, parameter };
+}
+
+/**
+ * Compares final family wealth and total ETF fund costs (TER) between
+ * the current etfCostRatio and a comparisonCostRatio.
+ *
+ * @param {Parameters<typeof calculateProjection>[0]} input
+ * @param {{ comparisonCostRatio?: number, compareType?: string, includeRealEstate?: boolean }} [options]
+ */
+export function calculateEtfCostComparison(
+  input,
+  { comparisonCostRatio = 0.002, compareType = "rental", includeRealEstate = false } = {},
+) {
+  const baseSim = calculateProjection(input);
+  const compSim = calculateProjection({
+    ...input,
+    etfCostRatio: Math.max(0, comparisonCostRatio),
+  });
+
+  const sumFamilyCosts = (rows) =>
+    rows.reduce((sum, r) => sum + (r.foundationEtfCostPaid ?? 0) + (r.personEtfCostPaid ?? 0), 0);
+  const sumCompareCosts = (rows) =>
+    rows.reduce((sum, r) => {
+      if (!includeRealEstate || compareType === "etfOnly") {
+        return sum + (r.etfOnlyEtfCostPaid ?? 0);
+      }
+      if (compareType === "selfUse") {
+        return sum + (r.selfUseEtfCostPaid ?? 0);
+      }
+      return sum + (r.compareEtfCostPaid ?? 0);
+    }, 0);
+
+  const baseLast = baseSim.rows[baseSim.rows.length - 1];
+  const compLast = compSim.rows[compSim.rows.length - 1];
+
+  const baseFamilyWealth = baseLast ? baseLast.foundationWealth + baseLast.personAssetPosition : 0;
+  const comparisonFamilyWealth = compLast
+    ? compLast.foundationWealth + compLast.personAssetPosition
+    : 0;
+
+  const baseTotalCost = sumFamilyCosts(baseSim.rows);
+  const comparisonTotalCost = sumFamilyCosts(compSim.rows);
+
+  return {
+    baseCostRatio: input.etfCostRatio ?? 0,
+    comparisonCostRatio: Math.max(0, comparisonCostRatio),
+    baseTotalCost,
+    comparisonTotalCost,
+    costDifference: comparisonTotalCost - baseTotalCost,
+    baseFamilyWealth,
+    comparisonFamilyWealth,
+    familyWealthDifference: comparisonFamilyWealth - baseFamilyWealth,
+    baseCompareCost: sumCompareCosts(baseSim.rows),
+    comparisonCompareCost: sumCompareCosts(compSim.rows),
+  };
 }
 
 export const DEFAULT_RESULT = calculateProjection({

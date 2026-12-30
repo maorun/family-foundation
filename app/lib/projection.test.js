@@ -15,6 +15,7 @@ import {
   calculateDirectShareTaxes,
   calculateDistributingVsAccumulatingComparison,
   calculateEffectiveDestinatarTaxRate,
+  calculateEtfCostComparison,
   calculateGiftTaxByBrackets,
   calculateGiftTaxWith10YearAggregation,
   calculateOptimalDistributionSplit,
@@ -2351,5 +2352,228 @@ describe("findBreakEvenGoalSeek", () => {
     });
     expect(unreachable.found).toBe(false);
     expect(unreachable.value).toBeNull();
+  });
+});
+
+describe("Priority 3 real-estate and cost features", () => {
+  it("computes 4 % depreciation for 25-year remaining useful life and uses standard rate when empty/0", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        loanAmount: "0",
+        buildingValue: "200000",
+        landValue: "100000",
+        realEstateTaxRate: "0",
+        depreciationRate: "2",
+        projectionYears: "5",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+
+    const standardSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        true,
+      ),
+    );
+    expect(standardSim.rows[1].guvDepreciation).toBeCloseTo(4000, 2); // 2 %
+
+    const shorterSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        true,
+        false,
+        false,
+        false,
+        [],
+        false,
+        false,
+        1,
+        true,
+        [],
+        "linear",
+        [],
+        0,
+        [],
+        false,
+        null,
+        null,
+        null,
+        { remainingUsefulLifeYears: 25 },
+      ),
+    );
+    expect(shorterSim.rows[1].guvDepreciation).toBeCloseTo(8000, 2); // 4 %
+  });
+
+  it("excludes inventory from Grunderwerbsteuer, depreciates it separately, and matches base at 0", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        loanAmount: "0",
+        buildingValue: "200000",
+        landValue: "100000",
+        realEstateTaxRate: "5",
+        depreciationRate: "2",
+        projectionYears: "5",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+
+    const baseSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        true,
+      ),
+    );
+    const invSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        true,
+        false,
+        false,
+        false,
+        [],
+        false,
+        false,
+        1,
+        true,
+        [],
+        "linear",
+        [],
+        0,
+        [],
+        false,
+        null,
+        null,
+        null,
+        { inventoryValue: 20000, inventoryUsefulLifeYears: 10 },
+      ),
+    );
+
+    expect(invSim.realEstateTax).toBeCloseTo(baseSim.realEstateTax, 2); // GrESt unchanged
+    expect(invSim.rows[1].guvDepreciation).toBeCloseTo(
+      baseSim.rows[1].guvDepreciation + 2000,
+      2,
+    );
+  });
+
+  it("deducts running property costs from net rent and taxable income", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        loanAmount: "0",
+        buildingValue: "200000",
+        landValue: "100000",
+        monthlyRent: "2000",
+        inflationRate: "0",
+        projectionYears: "3",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+
+    const baseSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        true,
+      ),
+    );
+    const costSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        true,
+        false,
+        false,
+        false,
+        [],
+        false,
+        false,
+        1,
+        true,
+        [],
+        "linear",
+        [],
+        0,
+        [],
+        false,
+        null,
+        null,
+        null,
+        { annualRunningPropertyCost: 1200 },
+      ),
+    );
+
+    expect(costSim.rows[1].guvRunningPropertyCost).toBeCloseTo(1200, 2);
+    expect(costSim.rows[1].foundationCashFlow).toBeCloseTo(
+      baseSim.rows[1].foundationCashFlow - 1200,
+      2,
+    );
+    expect(costSim.rows[1].guvResult).toBeCloseTo(baseSim.rows[1].guvResult - 1200, 2);
+  });
+
+  it("compares ETF cost ratios and gives 0 difference when equal", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        etfCostRatio: "0.5",
+        projectionYears: "15",
+      },
+      false,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+
+    const equalComp = calculateEtfCostComparison(input, {
+      comparisonCostRatio: 0.005,
+      compareType: "etfOnly",
+      includeRealEstate: false,
+    });
+    expect(equalComp.familyWealthDifference).toBeCloseTo(0, 2);
+    expect(equalComp.costDifference).toBeCloseTo(0, 2);
+
+    const cheaperComp = calculateEtfCostComparison(input, {
+      comparisonCostRatio: 0.001,
+      compareType: "etfOnly",
+      includeRealEstate: false,
+    });
+    expect(cheaperComp.familyWealthDifference).toBeGreaterThan(0);
+    expect(cheaperComp.comparisonTotalCost).toBeLessThan(cheaperComp.baseTotalCost);
   });
 });

@@ -274,9 +274,11 @@ export function createProjectionInput(
   destinatarPersonalTaxRate = null,
   directSharePortfolio = null,
   sonderAfa7b = null,
+  extraOptions = {},
 ) {
   return {
     ...validatedInput,
+    ...extraOptions,
     giftTaxClass: relationship.taxClass,
     giftTaxAllowance: relationship.giftTaxAllowance,
     donorCount,

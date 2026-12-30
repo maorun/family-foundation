@@ -149,6 +149,7 @@ export function applyEtfYear({
   const cashAfterInvestment = currentCash - etfCashInvestment;
   const etfBalanceAfterInvestment = currentEtfBalance + etfCashInvestment;
   let etfContributionsAfterInvestment = currentEtfContributions + etfCashInvestment;
+  const etfCostPaid = etfBalanceAfterInvestment * Math.max(0, costRatio);
   const grossEtfReturn = etfBalanceAfterInvestment * netReturnRate;
 
   // Ausschüttungen (§ 20 InvStG): mit Teilfreistellung besteuern, Nettobetrag wiederanlegen
@@ -201,6 +202,7 @@ export function applyEtfYear({
     etfDeficitSaleGross,
     etfDeficitSaleTax,
     etfDeficitSaleNet,
+    etfCostPaid,
     grossEtfReturn,
     grossDistribution,
     etfDistributionTax,

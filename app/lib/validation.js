@@ -185,6 +185,35 @@ export function validateMaintenanceEvents(events) {
   return { invalidIndices, parsedEvents: parsed };
 }
 
+export function validateAdditionalEndowments(endowments) {
+  if (!Array.isArray(endowments) || endowments.length === 0) {
+    return { invalidIndices: [], parsedEndowments: [] };
+  }
+
+  const invalidIndices = [];
+  const parsed = [];
+
+  for (let i = 0; i < endowments.length; i++) {
+    const item = endowments[i];
+    const year = parseNumber(String(item?.year ?? ""));
+    const amount = parseNumber(String(item?.amount ?? ""));
+    const donorNum = Number(item?.donor ?? 1);
+
+    let valid = true;
+    if (year === null || !Number.isInteger(year) || year < 1 || year > 50) valid = false;
+    if (amount === null || amount < 0.01) valid = false;
+    if (donorNum !== 1 && donorNum !== 2) valid = false;
+
+    if (!valid) {
+      invalidIndices.push(i);
+    } else {
+      parsed.push({ year, amount, donor: donorNum === 2 ? 2 : 1 });
+    }
+  }
+
+  return { invalidIndices, parsedEndowments: parsed };
+}
+
 export function createProjectionInput(
   validatedInput,
   relationship,
@@ -201,6 +230,7 @@ export function createProjectionInput(
   erbersatzInstallment = true,
   loanInterestSteps = [],
   depreciationMethod = "linear",
+  additionalEndowments = [],
 ) {
   return {
     ...validatedInput,
@@ -219,6 +249,7 @@ export function createProjectionInput(
     founderPaysSetupCost,
     loanInterestSteps,
     depreciationMethod,
+    additionalEndowments,
   };
 }
 

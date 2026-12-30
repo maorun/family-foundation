@@ -43,6 +43,7 @@ import {
   getRelationshipOption,
   parseNumber,
   parseQueryParams,
+  validateAdditionalEndowments,
   validateFormValues,
   validateLoanInterestSteps,
   validateMaintenanceEvents,
@@ -81,6 +82,7 @@ function calculateResultFromConfig(config) {
   const taxValidation = validatePersonalTaxSteps(normalized.personalTaxSteps);
   const loanInterestValidation = validateLoanInterestSteps(normalized.loanInterestSteps);
   const maintenanceValidation = validateMaintenanceEvents(normalized.maintenanceEvents);
+  const endowmentsValidation = validateAdditionalEndowments(normalized.additionalEndowments);
   const relationship = getRelationshipOption(normalized.relationshipId);
   if (!validation.input || !taxValidation.parsedSteps || !loanInterestValidation.parsedSteps) {
     return DEFAULT_RESULT;
@@ -102,6 +104,7 @@ function calculateResultFromConfig(config) {
       normalized.erbersatzInstallment,
       loanInterestValidation.parsedSteps,
       normalized.depreciationMethod,
+      endowmentsValidation.parsedEndowments,
     ),
   );
 }
@@ -129,6 +132,7 @@ function toScenarioConfig(state) {
     tenantRentFromExternalFunds: state.tenantRentFromExternalFunds,
     founderPaysSetupCost: state.founderPaysSetupCost,
     depreciationMethod: state.depreciationMethod,
+    additionalEndowments: state.additionalEndowments,
     maintenanceEvents: state.maintenanceEvents,
   };
 }
@@ -304,6 +308,7 @@ export default function Home() {
       tenantRentFromExternalFunds,
       founderPaysSetupCost,
       depreciationMethod,
+      additionalEndowments,
       maintenanceEvents,
       scenarios,
       scenarioNameInput,
@@ -333,6 +338,7 @@ export default function Home() {
     tenantRentFromExternalFunds: false,
     founderPaysSetupCost: false,
     depreciationMethod: "linear",
+    additionalEndowments: [],
     maintenanceEvents: [],
     scenarios: [],
     scenarioNameInput: "",
@@ -486,6 +492,7 @@ export default function Home() {
               tenantRentFromExternalFunds,
               founderPaysSetupCost,
               depreciationMethod,
+              additionalEndowments,
               maintenanceEvents,
             },
             scenarios,
@@ -518,6 +525,7 @@ export default function Home() {
     tenantRentFromExternalFunds,
     founderPaysSetupCost,
     depreciationMethod,
+    additionalEndowments,
     maintenanceEvents,
     scenarios,
   ]);
@@ -1394,6 +1402,44 @@ export default function Home() {
     });
   }
 
+  function handleAddAdditionalEndowment() {
+    setState((currentState) => {
+      const nextEndowments = [
+        ...currentState.additionalEndowments,
+        { year: "5", amount: "50000", donor: 1 },
+      ];
+      const nextState = { ...currentState, additionalEndowments: nextEndowments };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleAdditionalEndowmentChange(index, field, value) {
+    setState((currentState) => {
+      const nextEndowments = currentState.additionalEndowments.map((item, i) =>
+        i === index ? { ...item, [field]: field === "donor" ? Number(value) : value } : item,
+      );
+      const nextState = { ...currentState, additionalEndowments: nextEndowments };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleRemoveAdditionalEndowment(index) {
+    setState((currentState) => {
+      const nextEndowments = currentState.additionalEndowments.filter((_, i) => i !== index);
+      const nextState = { ...currentState, additionalEndowments: nextEndowments };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
   function handleTaxStepChange(index, field, value) {
     setState((currentState) => {
       const nextSteps = currentState.personalTaxSteps.map((step, i) =>
@@ -2260,6 +2306,75 @@ export default function Home() {
               Zwei gleichberechtigte Stifter (z. B. beide Elternteile – Freibetrag &amp; Stufentarif je Stifter)
             </label>
           </div>
+          <div className={styles.taxStepsSection}>
+            <div className={styles.taxStepsHeader}>
+              <span className={styles.fieldLabel}>Weitere Zustiftungen (optional)</span>
+              <button
+                type="button"
+                onClick={handleAddAdditionalEndowment}
+                className={styles.addStepButton}
+              >
+                + Zustiftung hinzufügen
+              </button>
+            </div>
+            {additionalEndowments.map((item, index) => (
+              <div key={index} className={styles.taxStepRow}>
+                <div className={styles.taxStepFields}>
+                  <label htmlFor={`endowYear_${index}`} className={styles.taxStepLabel}>
+                    Jahr
+                  </label>
+                  <input
+                    id={`endowYear_${index}`}
+                    type="number"
+                    min="1"
+                    max="50"
+                    step="1"
+                    value={item.year}
+                    onChange={(event) =>
+                      handleAdditionalEndowmentChange(index, "year", event.target.value)
+                    }
+                    className={styles.taxStepInput}
+                  />
+                  <label htmlFor={`endowAmount_${index}`} className={styles.taxStepLabel}>
+                    Betrag (€)
+                  </label>
+                  <input
+                    id={`endowAmount_${index}`}
+                    type="number"
+                    min="1"
+                    step="1000"
+                    value={item.amount}
+                    onChange={(event) =>
+                      handleAdditionalEndowmentChange(index, "amount", event.target.value)
+                    }
+                    className={styles.taxStepInput}
+                  />
+                  <label htmlFor={`endowDonor_${index}`} className={styles.taxStepLabel}>
+                    Stifter
+                  </label>
+                  <select
+                    id={`endowDonor_${index}`}
+                    value={item.donor}
+                    onChange={(event) =>
+                      handleAdditionalEndowmentChange(index, "donor", event.target.value)
+                    }
+                    className={styles.taxStepInput}
+                  >
+                    <option value={1}>Stifter 1</option>
+                    <option value={2}>Stifter 2</option>
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveAdditionalEndowment(index)}
+                  className={styles.removeStepButton}
+                  aria-label={`Zustiftung ${index + 1} entfernen`}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
           <div className={styles.checkboxRow}>
             <input
               id="erbersatzInstallment"
@@ -3118,6 +3233,14 @@ export default function Home() {
               return (
                 <div key={row.year} className={styles.yearCard}>
                 <h3 className={styles.yearCardTitle}>Jahr {row.year}</h3>
+
+                {row.additionalEndowmentGross > 0 && (
+                  <p className={styles.hint}>
+                    🎁 Zustiftung: {formatCurrency(row.additionalEndowmentGross)} (Schenkungsteuer{" "}
+                    {formatCurrency(row.additionalEndowmentGiftTax)}, Nettozugang{" "}
+                    {formatCurrency(row.additionalEndowmentNet)}).
+                  </p>
+                )}
 
                 {row.propertyBoughtThisYear && (
                   <p className={styles.hint}>

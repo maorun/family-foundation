@@ -98,6 +98,10 @@ export function calculateProjection(input) {
   const taxableGiftBase = perDonorTaxableBase * donorCount;
   const giftTax =
     calculateGiftTaxByBrackets(perDonorTaxableBase, input.giftTaxClass) * donorCount;
+  const donorRemainingAllowance = [
+    Math.max(0, perDonorAllowance - perDonorCapital),
+    Math.max(0, perDonorAllowance - (donorCount === 2 ? perDonorCapital : 0)),
+  ];
   const realEstateTax = propertyValue * input.realEstateTaxRate;
 
   // Grunderwerbsteuer aufgeteilt auf Gebäude und Grundstück (proportional zum Kaufpreis)
@@ -287,6 +291,9 @@ export function calculateProjection(input) {
       distributionEtfSaleTax: 0,
       distributionEtfSaleNet: 0,
       compareIncomeTax: 0,
+      additionalEndowmentGross: 0,
+      additionalEndowmentGiftTax: 0,
+      additionalEndowmentNet: 0,
     },
   ];
 
@@ -297,6 +304,22 @@ export function calculateProjection(input) {
     const inflationFactor = Math.pow(1 + input.inflationRate, year - 1);
     const yearlyRent = annualRent * inflationFactor;
     const yearlyAdminCost = input.annualAdminCost * inflationFactor;
+
+    let additionalEndowmentGross = 0;
+    let additionalEndowmentGiftTax = 0;
+    let additionalEndowmentNet = 0;
+    for (const endowment of (input.additionalEndowments ?? []).filter((e) => e.year === year)) {
+      const donorIdx = endowment.donor === 2 ? 1 : 0;
+      const remAllow = donorRemainingAllowance[donorIdx];
+      const taxable = Math.max(0, endowment.amount - remAllow);
+      donorRemainingAllowance[donorIdx] = Math.max(0, remAllow - endowment.amount);
+      const endowmentTax = calculateGiftTaxByBrackets(taxable, input.giftTaxClass);
+      const netAmount = endowment.amount - endowmentTax;
+      additionalEndowmentGross += endowment.amount;
+      additionalEndowmentGiftTax += endowmentTax;
+      additionalEndowmentNet += netAmount;
+      foundationCash += netAmount;
+    }
 
     // Deferred-purchase check: buy property if ETF + loan now covers the full acquisition cost
     let propertyBoughtThisYear = false;
@@ -1015,6 +1038,9 @@ export function calculateProjection(input) {
         input.landValue +
         (input.comparePaysRealEstateTax ? realEstateTaxLandPortion : 0),
       compareIncomeTax: privateIncomeTax,
+      additionalEndowmentGross,
+      additionalEndowmentGiftTax,
+      additionalEndowmentNet,
     });
   }
 
@@ -1158,6 +1184,7 @@ export function calculateTaxBreakdown(
   let foundationEtfTax = 0;
   let privateAbgeltungInFoundationPath = 0;
   let foundationPersonalTax = 0;
+  let additionalGiftTax = 0;
 
   let privateAbgeltungTotal = 0;
   let privatePersonalTax = 0;
@@ -1170,6 +1197,7 @@ export function calculateTaxBreakdown(
         : "rental";
 
   for (const row of rows) {
+    additionalGiftTax += row.additionalEndowmentGiftTax ?? 0;
     erbersatzsteuer += row.erbsInstallmentPaid ?? 0;
     kst += row.guvKstAmount ?? 0;
     gewerbesteuer += row.guvGewStAmount ?? 0;
@@ -1209,7 +1237,7 @@ export function calculateTaxBreakdown(
   const privateCapitalGainsTax = privateAbgeltungTotal - privateChurchTax;
 
   const foundation = {
-    giftTax: result?.giftTax ?? 0,
+    giftTax: (result?.giftTax ?? 0) + additionalGiftTax,
     erbersatzsteuer,
     kst,
     gewerbesteuer,
@@ -1294,6 +1322,7 @@ export function calculateStructureCostVsTaxSavings(
 
     cumulativeStructureCost += row.guvAdminCost ?? 0;
     const foundationYearTax =
+      (row.additionalEndowmentGiftTax ?? 0) +
       (row.erbsInstallmentPaid ?? 0) +
       (row.guvKstAmount ?? 0) +
       (row.guvGewStAmount ?? 0) +

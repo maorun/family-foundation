@@ -58,6 +58,13 @@ export function normalizeConfig(rawConfig = {}) {
     tenantRentFromExternalFunds: Boolean(safeConfig.tenantRentFromExternalFunds ?? false),
     founderPaysSetupCost: Boolean(safeConfig.founderPaysSetupCost ?? false),
     depreciationMethod: safeConfig.depreciationMethod === "degressive" ? "degressive" : "linear",
+    additionalEndowments: Array.isArray(safeConfig.additionalEndowments)
+      ? safeConfig.additionalEndowments.map((item) => ({
+          year: String(item?.year ?? "5"),
+          amount: String(item?.amount ?? "50000"),
+          donor: Number(item?.donor) === 2 ? 2 : 1,
+        }))
+      : [],
     maintenanceEvents,
   };
 }

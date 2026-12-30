@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Additional endowments over time
-
-- **Rank:** Feature model. Total 31/40 (use 8, tax 8, harmony 7, safety 8). Effort M. Estimate.
-- **Area:** tax, scenarios.
-- **Code:** `app/lib/projection.js`, `app/lib/tax.js`, `app/page.js`.
-- **Problem:** The app models one endowment at the start. Families often add capital in later years (Zustiftung). The app cannot model the gift tax and the growth of these additional payments.
-- **Goal:** Add a list of additional endowments with year, amount, and donor. Calculate the gift tax for each payment. Add the payment to the foundation capital in that year.
-- **Acceptance test:** A unit test with one additional endowment in year 5 gives the correct gift tax and a higher foundation capital from year 5. A scenario without additional endowments gives the same result as before.
-
 ### Arm's-length loan interest optimizer
 
 - **Rank:** Feature model. Total 31/40 (use 9, tax 8, harmony 7, safety 7). Effort M. Estimate.

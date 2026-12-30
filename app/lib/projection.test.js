@@ -1703,3 +1703,62 @@ describe("degressive depreciation (§ 7 Abs. 5a EStG)", () => {
     expect(totalDepreciation).toBeLessThanOrEqual(400000 + 1e-6);
   });
 });
+
+describe("additional endowments over time (Zustiftungen)", () => {
+  it("applies gift tax and increases foundation capital from the endowment year onward", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "400000",
+        loanAmount: "0",
+        projectionYears: "10",
+      },
+      false,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const baseInput = createProjectionInput(
+      validation.input,
+      getRelationshipOption("children"), // 400k allowance, already used at year 0
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+    const baseResult = calculateProjection(baseInput);
+
+    const withEndowmentInput = createProjectionInput(
+      validation.input,
+      getRelationshipOption("children"),
+      false,
+      taxValidation.parsedSteps,
+      false,
+      false,
+      false,
+      false,
+      [],
+      false,
+      false,
+      1,
+      true,
+      [],
+      "linear",
+      [{ year: 5, amount: 100000, donor: 1 }],
+    );
+    const withEndowmentResult = calculateProjection(withEndowmentInput);
+
+    // Years 1-4 must be identical
+    expect(withEndowmentResult.rows[4].foundationWealth).toBeCloseTo(
+      baseResult.rows[4].foundationWealth,
+      2,
+    );
+
+    // Year 5: 100,000 taxable in bracket II (up to 300k: 11 % in Tax Class I) -> 11,000 gift tax, 89,000 net
+    expect(withEndowmentResult.rows[5].additionalEndowmentGross).toBe(100000);
+    expect(withEndowmentResult.rows[5].additionalEndowmentGiftTax).toBeCloseTo(11000, 2);
+    expect(withEndowmentResult.rows[5].additionalEndowmentNet).toBeCloseTo(89000, 2);
+    expect(withEndowmentResult.rows[5].foundationWealth).toBeGreaterThan(
+      baseResult.rows[5].foundationWealth + 85000,
+    );
+  });
+});

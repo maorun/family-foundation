@@ -1,4 +1,5 @@
 import {
+  BUNDESLAENDER,
   DEFAULT_FORM_VALUES,
   DEFAULT_PERSONAL_TAX_STEPS,
   DEFAULT_RELATIONSHIP_ID,
@@ -964,8 +965,26 @@ export function calculateProjection(input) {
     let distributionEtfSaleTax = 0;
     let distributionEtfSaleNet = 0;
 
-    if (input.annualDistribution > 0) {
-      distributionGross = input.annualDistribution;
+    const erbersatzTimingBoost = input.erbersatzTimingBoost ?? null;
+    let extraDistributionThisYear = 0;
+    if (
+      erbersatzTimingBoost &&
+      erbersatzTimingBoost.extraDistribution > 0 &&
+      erbersatzTimingBoost.windowYears > 0
+    ) {
+      const windowYears = Math.min(
+        ERBERSATZ_CYCLE_YEARS - 1,
+        Math.max(1, Math.round(erbersatzTimingBoost.windowYears)),
+      );
+      const yearInCycle = year % ERBERSATZ_CYCLE_YEARS;
+      if (yearInCycle > 0 && yearInCycle >= ERBERSATZ_CYCLE_YEARS - windowYears) {
+        extraDistributionThisYear = erbersatzTimingBoost.extraDistribution;
+      }
+    }
+    const effectiveAnnualDistribution = (input.annualDistribution || 0) + extraDistributionThisYear;
+
+    if (effectiveAnnualDistribution > 0) {
+      distributionGross = effectiveAnnualDistribution;
 
       // Ausschüttung aus ETF finanzieren, falls Cash nicht ausreicht
       if (distributionGross > foundationCash && foundationEtfBalance > 0) {
@@ -1999,6 +2018,255 @@ export function calculateEtfCostComparison(
     familyWealthDifference: comparisonFamilyWealth - baseFamilyWealth,
     baseCompareCost: sumCompareCosts(baseSim.rows),
     comparisonCompareCost: sumCompareCosts(compSim.rows),
+  };
+}
+
+/**
+ * Berechnet den Break-Even-Zeitpunkt einer Umschuldung (Vorfälligkeitsentschädigung vs. Zinsersparnis).
+ *
+ * @param {object} params
+ * @param {number} params.remainingPrincipal Restschuld in Euro
+ * @param {number} params.currentRate Aktueller Zinssatz (Dezimalwert, z. B. 0.045)
+ * @param {number} params.newRate Neuer Zinssatz (Dezimalwert, z. B. 0.03)
+ * @param {number} params.remainingYears Restlaufzeit in Jahren
+ * @param {number} params.prepaymentPenalty Vorfälligkeitsentschädigung in Euro
+ */
+export function calculateRefinancingBreakEven({
+  remainingPrincipal,
+  currentRate,
+  newRate,
+  remainingYears,
+  prepaymentPenalty,
+}) {
+  const principal = Math.max(0, Number(remainingPrincipal) || 0);
+  const oldR = Math.max(0, Number(currentRate) || 0);
+  const newR = Math.max(0, Number(newRate) || 0);
+  const years = Math.max(0, Math.round(Number(remainingYears) || 0));
+  const penalty = Math.max(0, Number(prepaymentPenalty) || 0);
+
+  if (principal <= 0 || years <= 0 || newR >= oldR) {
+    return {
+      paysBack: false,
+      paybackYear: null,
+      totalCurrentInterest: 0,
+      totalNewInterest: 0,
+      interestSavings: 0,
+      netSavings: -penalty,
+      currentAnnualPayment: 0,
+      newAnnualPayment: 0,
+      schedule: [],
+    };
+  }
+
+  const calcAnnuity = (r, n, p) => (r > 0 ? (p * r) / (1 - Math.pow(1 + r, -n)) : p / n);
+  const pmtOld = calcAnnuity(oldR, years, principal);
+  const pmtNew = calcAnnuity(newR, years, principal);
+
+  let balOld = principal;
+  let balNew = principal;
+  let totalCurrentInterest = 0;
+  let totalNewInterest = 0;
+  let paybackYear = null;
+  const schedule = [];
+
+  for (let y = 1; y <= years; y += 1) {
+    const oldInt = balOld * oldR;
+    const oldPrinc = Math.min(balOld, Math.max(0, pmtOld - oldInt));
+    balOld = Math.max(0, balOld - oldPrinc);
+
+    const newInt = balNew * newR;
+    const newPrinc = Math.min(balNew, Math.max(0, pmtNew - newInt));
+    balNew = Math.max(0, balNew - newPrinc);
+
+    totalCurrentInterest += oldInt;
+    totalNewInterest += newInt;
+    const cumulativeSavings = totalCurrentInterest - totalNewInterest;
+    const netSavingsAtYear = cumulativeSavings - penalty;
+    if (paybackYear === null && netSavingsAtYear >= 0) {
+      paybackYear = y;
+    }
+    schedule.push({
+      year: y,
+      currentInterest: oldInt,
+      newInterest: newInt,
+      cumulativeSavings,
+      netSavings: netSavingsAtYear,
+    });
+  }
+
+  const interestSavings = totalCurrentInterest - totalNewInterest;
+  return {
+    paysBack: paybackYear !== null,
+    paybackYear,
+    totalCurrentInterest,
+    totalNewInterest,
+    interestSavings,
+    netSavings: interestSavings - penalty,
+    currentAnnualPayment: pmtOld,
+    newAnnualPayment: pmtNew,
+    schedule,
+  };
+}
+
+/**
+ * Vergleicht bis zu 4 Standorte hinsichtlich Gewerbesteuer-Hebesatz und Grunderwerbsteuer.
+ *
+ * @param {object} input Validierter Projektions-Input
+ * @param {Array<{label?: string, gewStMultiplier?: number, bundeslandName?: string, propertyTransferTaxRate?: number}>} locations
+ * @param {object} [options]
+ * @param {string} [options.compareType]
+ * @param {boolean} [options.includeRealEstate]
+ */
+export function calculateLocationComparison(
+  input,
+  locations = [],
+  { compareType = "etf", includeRealEstate = true } = {},
+) {
+  const limitedLocations = Array.isArray(locations) ? locations.slice(0, 4) : [];
+  const rows = limitedLocations.map((loc, index) => {
+    const bl = loc?.bundeslandName
+      ? BUNDESLAENDER.find((b) => b.name === loc.bundeslandName)
+      : null;
+    const propertyTransferTaxRate =
+      typeof loc?.propertyTransferTaxRate === "number" && Number.isFinite(loc.propertyTransferTaxRate)
+        ? Math.max(0, loc.propertyTransferTaxRate)
+        : ((bl ? bl.rate / 100 : undefined) ?? input.realEstateTaxRate ?? 0.05);
+    const gewStMultiplier =
+      typeof loc?.gewStMultiplier === "number" && Number.isFinite(loc.gewStMultiplier)
+        ? Math.max(0, loc.gewStMultiplier)
+        : ((input.gewerbesteuerRate ?? 0.14) / 0.035);
+
+    const sim = calculateProjection({
+      ...input,
+      gewerbesteuerRate: 0.035 * gewStMultiplier,
+      realEstateTaxRate: propertyTransferTaxRate,
+    });
+    const last = sim.rows[sim.rows.length - 1] ?? null;
+    const foundationWealth = last?.foundationWealth ?? 0;
+    const personWealth = last?.personAssetPosition ?? 0;
+    const familyWealth = foundationWealth + personWealth;
+    const compareWealth =
+      compareType === "etf" || !includeRealEstate
+        ? (last?.compareEtfWealth ?? 0)
+        : (last?.compareDirectWealth ?? 0);
+
+    return {
+      label: loc?.label?.trim() || `Standort ${index + 1}`,
+      bundeslandName: loc?.bundeslandName || bl?.name || "",
+      gewStMultiplier,
+      propertyTransferTaxRate,
+      foundationWealth,
+      personWealth,
+      familyWealth,
+      compareWealth,
+      wealthAdvantage: familyWealth - compareWealth,
+    };
+  });
+
+  const bestLocation =
+    rows.length > 0
+      ? rows.reduce((best, item) => (item.familyWealth > best.familyWealth ? item : best), rows[0])
+      : null;
+
+  return { rows, bestLocation };
+}
+
+/**
+ * Analysiert den Effekt erhöhter Destinatärsausschüttungen vor jedem 30-Jahres-Erbersatzsteuer-Stichtag.
+ *
+ * @param {object} input Validierter Projektions-Input
+ * @param {object} [options]
+ * @param {number} [options.extraDistributionPerYear] Zusätzliche jährliche Ausschüttung vor dem Stichtag
+ * @param {number} [options.windowYears] Anzahl Jahre vor dem Stichtag
+ */
+export function calculateErbersatzTimingAnalysis(
+  input,
+  { extraDistributionPerYear = 0, windowYears = 5 } = {},
+) {
+  const extra = Math.max(0, Number(extraDistributionPerYear) || 0);
+  const windowYrs = Math.max(1, Math.min(ERBERSATZ_CYCLE_YEARS - 1, Math.round(Number(windowYears) || 5)));
+
+  const baseSim = calculateProjection({ ...input, erbersatzTimingBoost: null });
+  const boostSim = calculateProjection({
+    ...input,
+    erbersatzTimingBoost: extra > 0 ? { extraDistribution: extra, windowYears: windowYrs } : null,
+  });
+
+  const sumBy = (rows, key) => rows.reduce((acc, r) => acc + (r[key] || 0), 0);
+  const baseErbersatz = sumBy(baseSim.rows, "erbsTriggeredAmount");
+  const boostErbersatz = sumBy(boostSim.rows, "erbsTriggeredAmount");
+  const baseDistributionTax = sumBy(baseSim.rows, "distributionTax");
+  const boostDistributionTax = sumBy(boostSim.rows, "distributionTax");
+
+  const baseLast = baseSim.rows[baseSim.rows.length - 1] ?? null;
+  const boostLast = boostSim.rows[boostSim.rows.length - 1] ?? null;
+  const baseFamilyWealth = (baseLast?.foundationWealth ?? 0) + (baseLast?.personAssetPosition ?? 0);
+  const boostFamilyWealth = (boostLast?.foundationWealth ?? 0) + (boostLast?.personAssetPosition ?? 0);
+
+  return {
+    extraDistributionPerYear: extra,
+    windowYears: windowYrs,
+    baseErbersatz,
+    boostErbersatz,
+    erbersatzSavings: baseErbersatz - boostErbersatz,
+    baseDistributionTax,
+    boostDistributionTax,
+    additionalDistributionTax: boostDistributionTax - baseDistributionTax,
+    baseFamilyWealth,
+    boostFamilyWealth,
+    netFamilyAdvantage: boostFamilyWealth - baseFamilyWealth,
+  };
+}
+
+/**
+ * Vergleicht die Aufteilung des Kapitals in Stifterdarlehen vs. Zustiftung (0 % bis 100 % in 10-%-Schritten).
+ *
+ * @param {object} input Validierter Projektions-Input
+ * @param {object} [options]
+ * @param {number} [options.totalCapital] Gesamtkapital (Standard: initialCapital + loanAmount)
+ */
+export function calculateLoanToEndowmentRatioAnalysis(input, { totalCapital } = {}) {
+  const capital = Math.max(
+    0,
+    typeof totalCapital === "number" && Number.isFinite(totalCapital)
+      ? totalCapital
+      : (input.initialCapital || 0) + (input.loanAmount || 0),
+  );
+
+  const entries = [];
+  for (let ratioPct = 0; ratioPct <= 100; ratioPct += 10) {
+    const loanAmount = capital * (ratioPct / 100);
+    const initialCapital = capital - loanAmount;
+    const sim = calculateProjection({
+      ...input,
+      initialCapital,
+      loanAmount,
+    });
+    const last = sim.rows[sim.rows.length - 1] ?? null;
+    const giftTax = sim.giftTax ?? 0;
+    const foundationWealth = last?.foundationWealth ?? 0;
+    const personWealth = last?.personAssetPosition ?? 0;
+    const totalFamilyWealth = foundationWealth + personWealth;
+    entries.push({
+      loanRatioPct: ratioPct,
+      loanAmount,
+      endowmentAmount: initialCapital,
+      giftTax,
+      foundationWealth,
+      personWealth,
+      totalFamilyWealth,
+    });
+  }
+
+  const bestEntry = entries.reduce(
+    (best, item) => (item.totalFamilyWealth > best.totalFamilyWealth ? item : best),
+    entries[0],
+  );
+
+  return {
+    totalCapital: capital,
+    entries,
+    bestEntry,
   };
 }
 

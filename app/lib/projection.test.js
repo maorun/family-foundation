@@ -15,11 +15,15 @@ import {
   calculateDirectShareTaxes,
   calculateDistributingVsAccumulatingComparison,
   calculateEffectiveDestinatarTaxRate,
+  calculateErbersatzTimingAnalysis,
   calculateEtfCostComparison,
   calculateGiftTaxByBrackets,
   calculateGiftTaxWith10YearAggregation,
+  calculateLoanToEndowmentRatioAnalysis,
+  calculateLocationComparison,
   calculateOptimalDistributionSplit,
   calculateProjection,
+  calculateRefinancingBreakEven,
   calculateSensitivityMatrix2D,
   calculateSonderAfa7b,
   calculateStructureCostVsTaxSavings,
@@ -2577,3 +2581,133 @@ describe("Priority 3 real-estate and cost features", () => {
     expect(cheaperComp.comparisonTotalCost).toBeLessThan(cheaperComp.baseTotalCost);
   });
 });
+
+describe("calculateRefinancingBreakEven", () => {
+  it("finds the payback year for a lower refinancing rate with prepayment penalty", () => {
+    const res = calculateRefinancingBreakEven({
+      remainingPrincipal: 200_000,
+      currentRate: 0.05,
+      newRate: 0.03,
+      remainingYears: 10,
+      prepaymentPenalty: 5_000,
+    });
+
+    expect(res.paysBack).toBe(true);
+    expect(res.paybackYear).toBeGreaterThanOrEqual(1);
+    expect(res.paybackYear).toBeLessThanOrEqual(3);
+    expect(res.interestSavings).toBeGreaterThan(5_000);
+    expect(res.netSavings).toBeCloseTo(res.interestSavings - 5_000, 2);
+  });
+
+  it("reports no payback when new rate equals or exceeds current rate", () => {
+    const res = calculateRefinancingBreakEven({
+      remainingPrincipal: 200_000,
+      currentRate: 0.04,
+      newRate: 0.04,
+      remainingYears: 10,
+      prepaymentPenalty: 3_000,
+    });
+
+    expect(res.paysBack).toBe(false);
+    expect(res.paybackYear).toBeNull();
+    expect(res.netSavings).toBeLessThanOrEqual(0);
+  });
+});
+
+describe("calculateLocationComparison", () => {
+  it("ranks lower trade tax multiplier and transfer tax locations with higher wealth", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        buildingValue: "400000",
+        landValue: "100000",
+        monthlyRent: "2500",
+        projectionYears: "15",
+      },
+      true,
+    );
+    const validation = validateFormValues(effective, true);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      true,
+      taxValidation.parsedSteps,
+      true,
+    );
+
+    const res = calculateLocationComparison(
+      input,
+      [
+        { label: "Niedrigsteuer", gewStMultiplier: 2.0, bundeslandName: "Bayern" },
+        { label: "Hochsteuer", gewStMultiplier: 4.9, bundeslandName: "Nordrhein-Westfalen" },
+      ],
+      { compareType: "etf", includeRealEstate: true },
+    );
+
+    expect(res.rows).toHaveLength(2);
+    expect(res.rows[0].familyWealth).toBeGreaterThan(res.rows[1].familyWealth);
+    expect(res.bestLocation?.label).toBe("Niedrigsteuer");
+  });
+});
+
+describe("calculateErbersatzTimingAnalysis", () => {
+  it("lowers Erbersatzsteuer when extra distributions occur before the 30-year trigger", () => {
+    const effective = getEffectiveFormValues(
+      { ...DEFAULT_FORM_VALUES, initialCapital: "2000000", projectionYears: "35" },
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+
+    const res = calculateErbersatzTimingAnalysis(input, {
+      extraDistributionPerYear: 40_000,
+      windowYears: 5,
+    });
+
+    expect(res.baseErbersatz).toBeGreaterThan(0);
+    expect(res.boostErbersatz).toBeLessThan(res.baseErbersatz);
+    expect(res.erbersatzSavings).toBeGreaterThan(0);
+    expect(res.additionalDistributionTax).toBeGreaterThan(0);
+    expect(res.netFamilyAdvantage).toBeCloseTo(res.boostFamilyWealth - res.baseFamilyWealth, 2);
+  });
+});
+
+describe("calculateLoanToEndowmentRatioAnalysis", () => {
+  it("evaluates 0% to 100% loan ratios and identifies optimal ratio with no gift tax at 100% loan", () => {
+    const effective = getEffectiveFormValues(
+      { ...DEFAULT_FORM_VALUES, initialCapital: "1000000", loanAmount: "0", projectionYears: "15" },
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+
+    const res = calculateLoanToEndowmentRatioAnalysis(input, { totalCapital: 1_000_000 });
+
+    expect(res.entries).toHaveLength(11);
+    expect(res.entries[0].loanRatioPct).toBe(0);
+    expect(res.entries[0].loanAmount).toBe(0);
+    expect(res.entries[0].giftTax).toBeGreaterThan(0);
+    expect(res.entries[10].loanRatioPct).toBe(100);
+    expect(res.entries[10].endowmentAmount).toBe(0);
+    expect(res.entries[10].giftTax).toBe(0);
+    const maxWealth = Math.max(...res.entries.map((e) => e.totalFamilyWealth));
+    expect(res.bestEntry.totalFamilyWealth).toBeCloseTo(maxWealth, 2);
+  });
+});
+

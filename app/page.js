@@ -33,9 +33,13 @@ import {
   calculateBestPropertySaleYear,
   calculateBreakEvenYear,
   calculateDistributingVsAccumulatingComparison,
+  calculateErbersatzTimingAnalysis,
   calculateEtfCostComparison,
+  calculateLoanToEndowmentRatioAnalysis,
+  calculateLocationComparison,
   calculateOptimalDistributionSplit,
   calculateProjection,
+  calculateRefinancingBreakEven,
   calculateSensitivityMatrix2D,
   calculateStructureCostVsTaxSavings,
   calculateTaxBreakdown,
@@ -458,6 +462,20 @@ export default function Home() {
   const [loanOptMaxRate, setLoanOptMaxRate] = useState("6.0");
   const [goalSeekParam, setGoalSeekParam] = useState("initialCapital");
   const [goalSeekYear, setGoalSeekYear] = useState("15");
+  const [refinancePrincipal, setRefinancePrincipal] = useState("250000");
+  const [refinanceCurrentRate, setRefinanceCurrentRate] = useState("4.5");
+  const [refinanceNewRate, setRefinanceNewRate] = useState("3.0");
+  const [refinanceYears, setRefinanceYears] = useState("10");
+  const [refinancePenalty, setRefinancePenalty] = useState("8000");
+  const [comparisonLocations, setComparisonLocations] = useState([
+    { label: "Monheim am Rhein", gewStMultiplier: "250", bundeslandName: "Nordrhein-Westfalen" },
+    { label: "Zossen", gewStMultiplier: "200", bundeslandName: "Brandenburg" },
+    { label: "München", gewStMultiplier: "490", bundeslandName: "Bayern" },
+    { label: "Berlin", gewStMultiplier: "410", bundeslandName: "Berlin" },
+  ]);
+  const [erbsTimingExtra, setErbsTimingExtra] = useState("20000");
+  const [erbsTimingWindow, setErbsTimingWindow] = useState("5");
+  const [loanRatioTotalCapital, setLoanRatioTotalCapital] = useState("");
 
   // Local state for the property value slider UI
   const [propertyTotalStr, setPropertyTotalStr] = useState(() => {
@@ -4100,6 +4118,359 @@ export default function Home() {
                     </button>
                   )}
                 </article>
+              </div>
+            </section>
+          );
+        })()}
+
+        {(() => {
+          const refinancing = calculateRefinancingBreakEven({
+            remainingPrincipal: Math.max(0, parseNumber(refinancePrincipal) ?? 0),
+            currentRate: Math.max(0, parseNumber(refinanceCurrentRate) ?? 0) / 100,
+            newRate: Math.max(0, parseNumber(refinanceNewRate) ?? 0) / 100,
+            remainingYears: Math.max(1, parseNumber(refinanceYears) ?? 1),
+            prepaymentPenalty: Math.max(0, parseNumber(refinancePenalty) ?? 0),
+          });
+          return (
+            <section className={styles.panel}>
+              <h2>Umschuldungs-Break-Even (Vorfälligkeitsentschädigung)</h2>
+              <p className={styles.hint}>
+                Vergleicht die Zinsersparnis eines neuen Darlehens mit der Vorfälligkeitsentschädigung
+                über die Restlaufzeit.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="refinancePrincipal" className={styles.fieldLabel}>
+                    Restschuld (€)
+                  </label>
+                  <input
+                    id="refinancePrincipal"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    value={refinancePrincipal}
+                    onChange={(event) => setRefinancePrincipal(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="refinanceCurrentRate" className={styles.fieldLabel}>
+                    Aktueller Zinssatz (%)
+                  </label>
+                  <input
+                    id="refinanceCurrentRate"
+                    type="number"
+                    min="0"
+                    max="20"
+                    step="0.1"
+                    value={refinanceCurrentRate}
+                    onChange={(event) => setRefinanceCurrentRate(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="refinanceNewRate" className={styles.fieldLabel}>
+                    Neuer Zinssatz (%)
+                  </label>
+                  <input
+                    id="refinanceNewRate"
+                    type="number"
+                    min="0"
+                    max="20"
+                    step="0.1"
+                    value={refinanceNewRate}
+                    onChange={(event) => setRefinanceNewRate(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="refinanceYears" className={styles.fieldLabel}>
+                    Restlaufzeit (Jahre)
+                  </label>
+                  <input
+                    id="refinanceYears"
+                    type="number"
+                    min="1"
+                    max="40"
+                    step="1"
+                    value={refinanceYears}
+                    onChange={(event) => setRefinanceYears(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="refinancePenalty" className={styles.fieldLabel}>
+                    Vorfälligkeitsentschädigung (€)
+                  </label>
+                  <input
+                    id="refinancePenalty"
+                    type="number"
+                    min="0"
+                    step="500"
+                    value={refinancePenalty}
+                    onChange={(event) => setRefinancePenalty(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Amortisationsjahr</h3>
+                  <div className={styles.value}>
+                    {refinancing.paysBack ? `Jahr ${refinancing.paybackYear}` : "Keine Amortisation"}
+                  </div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Zinsersparnis gesamt</h3>
+                  <div className={styles.value}>{formatCurrency(refinancing.interestSavings)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Netto-Vorteil nach Entschädigung</h3>
+                  <div className={styles.value}>{formatCurrency(refinancing.netSavings)}</div>
+                </article>
+              </div>
+            </section>
+          );
+        })()}
+
+        {(() => {
+          const parsedLocations = comparisonLocations.map((loc) => ({
+            label: loc.label,
+            gewStMultiplier: Math.max(0, (parseNumber(loc.gewStMultiplier) ?? 400) / 100),
+            bundeslandName: loc.bundeslandName,
+          }));
+          const locationResult = calculateLocationComparison(result.input, parsedLocations, {
+            compareType,
+            includeRealEstate,
+          });
+          return (
+            <section className={styles.panel}>
+              <h2>Standortvergleich (Gewerbesteuer-Hebesatz &amp; Grunderwerbsteuer)</h2>
+              <p className={styles.hint}>
+                Vergleicht bis zu 4 Standorte anhand von Hebesatz und Bundesland-Grunderwerbsteuer auf das
+                Familien-Endvermögen in Jahr {result.input.projectionYears}.
+              </p>
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Standort</th>
+                      <th>Bundesland</th>
+                      <th>Hebesatz (%)</th>
+                      <th>GrESt</th>
+                      <th>Familienvermögen</th>
+                      <th>Vorteil vs. Vergleich</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {comparisonLocations.map((loc, idx) => {
+                      const row = locationResult.rows[idx];
+                      const isBest =
+                        locationResult.bestLocation &&
+                        row &&
+                        locationResult.bestLocation.label === row.label &&
+                        locationResult.bestLocation.familyWealth === row.familyWealth;
+                      return (
+                        <tr key={idx}>
+                          <td>
+                            <input
+                              type="text"
+                              aria-label={`Standort ${idx + 1} Name`}
+                              value={loc.label}
+                              onChange={(event) =>
+                                setComparisonLocations((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, label: event.target.value } : item,
+                                  ),
+                                )
+                              }
+                              className={styles.fieldInput}
+                            />
+                          </td>
+                          <td>
+                            <select
+                              aria-label={`Standort ${idx + 1} Bundesland`}
+                              value={loc.bundeslandName}
+                              onChange={(event) =>
+                                setComparisonLocations((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, bundeslandName: event.target.value } : item,
+                                  ),
+                                )
+                              }
+                              className={styles.fieldInput}
+                            >
+                              {BUNDESLAENDER.map((bl) => (
+                                <option key={bl.name} value={bl.name}>
+                                  {bl.name} ({formatPercent(bl.rate)})
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>
+                            <input
+                              type="number"
+                              min="0"
+                              max="900"
+                              step="10"
+                              aria-label={`Standort ${idx + 1} Hebesatz`}
+                              value={loc.gewStMultiplier}
+                              onChange={(event) =>
+                                setComparisonLocations((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, gewStMultiplier: event.target.value } : item,
+                                  ),
+                                )
+                              }
+                              className={styles.fieldInput}
+                            />
+                          </td>
+                          <td>{row ? formatPercent(row.propertyTransferTaxRate * 100) : "–"}</td>
+                          <td>
+                            {row ? formatCurrency(row.familyWealth) : "–"}
+                            {isBest ? " (Optimal)" : ""}
+                          </td>
+                          <td>{row ? formatCurrency(row.wealthAdvantage) : "–"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          );
+        })()}
+
+        {(() => {
+          const erbsTiming = calculateErbersatzTimingAnalysis(result.input, {
+            extraDistributionPerYear: Math.max(0, parseNumber(erbsTimingExtra) ?? 0),
+            windowYears: Math.max(1, parseNumber(erbsTimingWindow) ?? 5),
+          });
+          return (
+            <section className={styles.panel}>
+              <h2>Erbersatzsteuer-Timing (Ausschüttung vor 30-Jahres-Stichtag)</h2>
+              <p className={styles.hint}>
+                Prüft, wie zusätzliche Ausschüttungen vor jedem 30-Jahres-Stichtag die Bemessungsgrundlage der
+                Erbersatzsteuer senken und ob dies die zusätzliche Destinatärsteuer übersteigt.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="erbsTimingExtra" className={styles.fieldLabel}>
+                    Zusätzl. Ausschüttung p.a. (€)
+                  </label>
+                  <input
+                    id="erbsTimingExtra"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    value={erbsTimingExtra}
+                    onChange={(event) => setErbsTimingExtra(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="erbsTimingWindow" className={styles.fieldLabel}>
+                    Jahre vor Stichtag
+                  </label>
+                  <input
+                    id="erbsTimingWindow"
+                    type="number"
+                    min="1"
+                    max="29"
+                    step="1"
+                    value={erbsTimingWindow}
+                    onChange={(event) => setErbsTimingWindow(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Erbersatzsteuer-Ersparnis</h3>
+                  <div className={styles.value}>{formatCurrency(erbsTiming.erbersatzSavings)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Zusätzliche Ausschüttungssteuer</h3>
+                  <div className={styles.value}>{formatCurrency(erbsTiming.additionalDistributionTax)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Netto-Effekt Familienvermögen</h3>
+                  <div className={styles.value}>{formatCurrency(erbsTiming.netFamilyAdvantage)}</div>
+                </article>
+              </div>
+            </section>
+          );
+        })()}
+
+        {(() => {
+          const defaultTotalCap = (result.input.initialCapital || 0) + (result.input.loanAmount || 0);
+          const effectiveTotalCap =
+            loanRatioTotalCapital.trim() !== ""
+              ? Math.max(0, parseNumber(loanRatioTotalCapital) ?? defaultTotalCap)
+              : defaultTotalCap;
+          const loanRatio = calculateLoanToEndowmentRatioAnalysis(result.input, {
+            totalCapital: effectiveTotalCap,
+          });
+          return (
+            <section className={styles.panel}>
+              <h2>Stifterdarlehen vs. Zustiftung (Quotenoptimierung)</h2>
+              <p className={styles.hint}>
+                Vergleicht die Aufteilung des Gesamtkapitals in Darlehen (keine Schenkungsteuer, Zinsertrag beim
+                Stifter) und Zustiftung (Schenkungsteuer oberhalb Freibetrag) in 10-%-Schritten.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="loanRatioTotalCapital" className={styles.fieldLabel}>
+                    Gesamtkapital (€, leer = Startkapital + Darlehen)
+                  </label>
+                  <input
+                    id="loanRatioTotalCapital"
+                    type="number"
+                    min="0"
+                    step="10000"
+                    placeholder={String(Math.round(defaultTotalCap))}
+                    value={loanRatioTotalCapital}
+                    onChange={(event) => setLoanRatioTotalCapital(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Optimale Darlehensquote</h3>
+                  <div className={styles.value}>{loanRatio.bestEntry.loanRatioPct} %</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Maximales Familienvermögen</h3>
+                  <div className={styles.value}>{formatCurrency(loanRatio.bestEntry.totalFamilyWealth)}</div>
+                </article>
+              </div>
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Darlehensquote</th>
+                      <th>Darlehen</th>
+                      <th>Zustiftung</th>
+                      <th>Schenkungsteuer</th>
+                      <th>Familienvermögen</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loanRatio.entries.map((entry) => (
+                      <tr key={entry.loanRatioPct}>
+                        <td>
+                          {entry.loanRatioPct} %
+                          {entry.loanRatioPct === loanRatio.bestEntry.loanRatioPct ? " (Optimal)" : ""}
+                        </td>
+                        <td>{formatCurrency(entry.loanAmount)}</td>
+                        <td>{formatCurrency(entry.endowmentAmount)}</td>
+                        <td>{formatCurrency(entry.giftTax)}</td>
+                        <td>{formatCurrency(entry.totalFamilyWealth)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </section>
           );

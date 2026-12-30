@@ -31,42 +31,6 @@ No open entry.
 
 ## Priority 3
 
-### Refinancing break-even
-
-- **Rank:** Feature model. Total 25/40 (use 7, tax 4, harmony 7, safety 7). Effort M. Estimate.
-- **Area:** loan, real-estate, cost.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** A bank loan with a fixed rate has a prepayment penalty (Vorfälligkeitsentschädigung). The user cannot see if a refinancing at a lower rate pays back.
-- **Goal:** Add a refinancing year, a new rate, and a prepayment penalty. Compare the total interest and penalty with the original loan. Show the payback year.
-- **Acceptance test:** A unit test with a known penalty gives the correct payback year. A new rate that is equal to the old rate shows "no payback".
-
-### Location comparison for trade tax and transfer tax
-
-- **Rank:** Feature model. Total 25/40 (use 6, tax 6, harmony 7, safety 6). Effort M. Estimate.
-- **Area:** tax, scenarios.
-- **Code:** `app/lib/constants.js`, `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The trade tax multiplier and the Grunderwerbsteuer rate depend on the location. The user must change the values by hand to compare locations.
-- **Goal:** Let the user select up to 4 locations with multiplier and federal state. Calculate the final wealth for each location. Show the results in one table.
-- **Acceptance test:** A unit test checks that a lower multiplier gives a higher final wealth. The table shows one row for each location.
-
-### Erbersatzsteuer timing
-
-- **Rank:** Feature model. Total 25/40 (use 6, tax 7, harmony 6, safety 6). Effort M. Estimate.
-- **Area:** tax, distributions.
-- **Code:** `app/lib/projection.js`, `app/lib/tax.js`, `app/page.js`.
-- **Problem:** The Erbersatzsteuer uses the foundation assets every 30 years. Distributions before this date decrease the base. The user cannot see the effect of higher distributions before the date.
-- **Goal:** Add an option to increase distributions in the years before an Erbersatzsteuer date. Compare the Erbersatzsteuer and the tax on the distributions. Show the net effect for the family.
-- **Acceptance test:** A unit test checks that higher distributions before the date give a lower Erbersatzsteuer. The net effect includes the tax on the distributions.
-
-### Loan against endowment
-
-- **Rank:** Feature model. Total 25/40 (use 7, tax 7, harmony 6, safety 5). Effort M. Estimate.
-- **Area:** loan, tax, scenarios.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The founder can give capital as an endowment or as a loan to the foundation. A loan has no gift tax and gives interest income, but the founder pays personal tax on the interest. The user cannot compare different ratios of loan and endowment.
-- **Goal:** Add a ratio of loan to endowment from 0 % to 100 %. Calculate the total family wealth for each ratio in steps of 10 %. Show the best ratio.
-- **Acceptance test:** A unit test checks that a ratio of 0 % gives no loan and a ratio of 100 % gives no gift tax. The best ratio is the ratio with the highest total family wealth.
-
 ### Rent indexation
 
 - **Rank:** Feature model. Total 24/40 (use 6, tax 3, harmony 8, safety 7). Effort S. Estimate.

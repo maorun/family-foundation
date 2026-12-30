@@ -31,42 +31,6 @@ No open entry.
 
 ## Priority 3
 
-### Shorter remaining useful life
-
-- **Rank:** Feature model. Total 25/40 (use 6, tax 7, harmony 7, safety 5). Effort S. Estimate.
-- **Area:** real-estate, tax.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** With an expert report, the owner can use a shorter useful life and a higher depreciation rate (§ 7 Abs. 4 Satz 2 EStG). The app uses only the standard rate.
-- **Goal:** Add an optional remaining useful life in years. Calculate the depreciation rate from this value. Show a note that the tax office needs an expert report.
-- **Acceptance test:** A unit test with a remaining useful life of 25 years gives 4 % depreciation. An empty field gives the standard rate.
-
-### Separate price for inventory
-
-- **Rank:** Feature model. Total 25/40 (use 6, tax 7, harmony 7, safety 5). Effort S. Estimate.
-- **Area:** real-estate, tax, cost.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** Movable items such as a kitchen are not subject to Grunderwerbsteuer. They also have a shorter useful life. The app applies the transfer tax and the building depreciation to the full price.
-- **Goal:** Add an inventory amount. Exclude it from the Grunderwerbsteuer base. Depreciate it over a separate useful life.
-- **Acceptance test:** A unit test checks the lower Grunderwerbsteuer and the separate depreciation. An inventory amount of 0 gives the same result as before.
-
-### Running property costs
-
-- **Rank:** Feature model. Total 25/40 (use 7, tax 5, harmony 7, safety 6). Effort S. Estimate.
-- **Area:** real-estate, cost.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The app models maintenance events. It does not model yearly costs that the owner cannot pass to the tenant, for example property management and non-allocable Grundsteuer. The app overstates the net rent.
-- **Goal:** Add yearly non-allocable costs with an inflation rate. Deduct them from the rent as a tax-deductible expense.
-- **Acceptance test:** A unit test checks the lower net rent and the lower taxable income. Costs of 0 give the same result as before.
-
-### Lower ETF cost ratio
-
-- **Rank:** Feature model. Total 25/40 (use 7, tax 2, harmony 8, safety 8). Effort S. Estimate.
-- **Area:** etf, cost.
-- **Code:** `app/lib/etf.js`, `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The app uses one ETF cost ratio (TER). The user cannot see how much a cheaper fund adds to the final wealth.
-- **Goal:** Add a comparison cost ratio. Show the difference in final wealth and the sum of fund costs for both cost ratios.
-- **Acceptance test:** A unit test checks that a lower cost ratio gives a higher final wealth. Equal cost ratios give a difference of 0.
-
 ### Refinancing break-even
 
 - **Rank:** Feature model. Total 25/40 (use 7, tax 4, harmony 7, safety 7). Effort M. Estimate.

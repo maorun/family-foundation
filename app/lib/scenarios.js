@@ -85,6 +85,24 @@ export function normalizeConfig(rawConfig = {}) {
     includeSonderAfa7b: Boolean(safeConfig.includeSonderAfa7b ?? false),
     livingAreaSqm:
       safeConfig.livingAreaSqm !== undefined ? String(safeConfig.livingAreaSqm) : "100",
+    remainingUsefulLifeYears:
+      safeConfig.remainingUsefulLifeYears !== undefined
+        ? String(safeConfig.remainingUsefulLifeYears)
+        : "",
+    inventoryValue:
+      safeConfig.inventoryValue !== undefined ? String(safeConfig.inventoryValue) : "0",
+    inventoryUsefulLifeYears:
+      safeConfig.inventoryUsefulLifeYears !== undefined
+        ? String(safeConfig.inventoryUsefulLifeYears)
+        : "10",
+    annualRunningPropertyCost:
+      safeConfig.annualRunningPropertyCost !== undefined
+        ? String(safeConfig.annualRunningPropertyCost)
+        : "0",
+    comparisonEtfCostRatio:
+      safeConfig.comparisonEtfCostRatio !== undefined
+        ? String(safeConfig.comparisonEtfCostRatio)
+        : "0.2",
     destinatarProfiles: Array.isArray(safeConfig.destinatarProfiles)
       ? safeConfig.destinatarProfiles.map((p, idx) => ({
           name: typeof p?.name === "string" ? p.name : `Destinatär ${idx + 1}`,

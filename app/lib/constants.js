@@ -467,3 +467,10 @@ export const FOUNDATION_PRESETS = [
     },
   },
 ];
+
+export const DEGRESSIVE_AFA_RATE = 0.05;
+
+export const DEPRECIATION_METHOD_OPTIONS = [
+  { id: "linear", label: "Linear (§ 7 Abs. 4 EStG)" },
+  { id: "degressive", label: "Degressiv 5 % (§ 7 Abs. 5a EStG, inkl. Wechsel zu linear)" },
+];

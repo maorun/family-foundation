@@ -200,6 +200,7 @@ export function createProjectionInput(
   donorCount = 1,
   erbersatzInstallment = true,
   loanInterestSteps = [],
+  depreciationMethod = "linear",
 ) {
   return {
     ...validatedInput,
@@ -217,6 +218,7 @@ export function createProjectionInput(
     bulletLoanReinvest,
     founderPaysSetupCost,
     loanInterestSteps,
+    depreciationMethod,
   };
 }
 

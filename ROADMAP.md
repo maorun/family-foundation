@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Degressive depreciation for new residential buildings
-
-- **Rank:** Feature model. Total 31/40 (use 7, tax 8, harmony 8, safety 8). Effort S. Estimate.
-- **Area:** real-estate, tax.
-- **Code:** `app/lib/projection.js`, `app/lib/constants.js`, `app/page.js`.
-- **Problem:** The app uses only linear depreciation (AfA). For new residential buildings, § 7 Abs. 5a EStG permits 5 % degressive depreciation. The app understates the early tax saving.
-- **Goal:** Add a depreciation method option: linear or degressive 5 %. Permit a change from degressive to linear when linear gives a higher amount. Apply the method in the foundation and in the private path.
-- **Acceptance test:** A unit test checks the yearly depreciation for the first 3 years and the year of the change to linear. The sum of all depreciation is not larger than the building value.
-
 ### Additional endowments over time
 
 - **Rank:** Feature model. Total 31/40 (use 8, tax 8, harmony 7, safety 8). Effort M. Estimate.

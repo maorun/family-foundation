@@ -57,6 +57,7 @@ export function normalizeConfig(rawConfig = {}) {
     lenderIsTenant: Boolean(safeConfig.lenderIsTenant ?? false),
     tenantRentFromExternalFunds: Boolean(safeConfig.tenantRentFromExternalFunds ?? false),
     founderPaysSetupCost: Boolean(safeConfig.founderPaysSetupCost ?? false),
+    depreciationMethod: safeConfig.depreciationMethod === "degressive" ? "degressive" : "linear",
     maintenanceEvents,
   };
 }

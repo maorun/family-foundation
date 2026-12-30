@@ -2,6 +2,7 @@ import {
   DEFAULT_FORM_VALUES,
   DEFAULT_PERSONAL_TAX_STEPS,
   DEFAULT_RELATIONSHIP_ID,
+  DEGRESSIVE_AFA_RATE,
   ERBERSATZ_CHILDREN,
   ERBERSATZ_CHILD_ALLOWANCE,
   ERBERSATZ_CYCLE_YEARS,
@@ -36,6 +37,50 @@ export * from "./chart";
 export * from "./tax";
 export * from "./validation";
 export * from "./etf";
+
+export function calculateYearlyDepreciation({
+  method = "linear",
+  remainingValue,
+  initialBase,
+  linearRate,
+  ownershipYear,
+  switchedToLinear = false,
+  fixedLinearAmount = 0,
+}) {
+  if (remainingValue <= 0 || linearRate <= 0) {
+    return { amount: 0, switchedToLinear, fixedLinearAmount };
+  }
+  if (method !== "degressive") {
+    return {
+      amount: Math.min(remainingValue, initialBase * linearRate),
+      switchedToLinear: false,
+      fixedLinearAmount: 0,
+    };
+  }
+  if (switchedToLinear) {
+    return {
+      amount: Math.min(remainingValue, fixedLinearAmount),
+      switchedToLinear: true,
+      fixedLinearAmount,
+    };
+  }
+  const degressiveAmount = remainingValue * DEGRESSIVE_AFA_RATE;
+  const totalUsefulYears = 1 / linearRate;
+  const remainingUsefulYears = Math.max(1, totalUsefulYears - (ownershipYear - 1));
+  const linearOnRemaining = remainingValue / remainingUsefulYears;
+  if (linearOnRemaining > degressiveAmount) {
+    return {
+      amount: Math.min(remainingValue, linearOnRemaining),
+      switchedToLinear: true,
+      fixedLinearAmount: linearOnRemaining,
+    };
+  }
+  return {
+    amount: Math.min(remainingValue, degressiveAmount),
+    switchedToLinear: false,
+    fixedLinearAmount: 0,
+  };
+}
 
 export function calculateProjection(input) {
   const propertyValue = input.buildingValue + input.landValue;
@@ -88,6 +133,8 @@ export function calculateProjection(input) {
   let remainingDepreciableBuildingValue = deferredPurchase ? 0 : depreciableBuildingBase;
   // Tracks the total depreciable base including AfA-qualifying maintenance additions
   let effectiveDepreciableBase = deferredPurchase ? 0 : depreciableBuildingBase;
+  let foundationAfaSwitched = false;
+  let foundationAfaFixedLinear = 0;
   // When the founder pays setup costs, their initial cash is reduced by that amount.
   // A negative starting balance represents money the founder spent at founding time and
   // is gradually recovered through interest payments received from the foundation.
@@ -121,6 +168,8 @@ export function calculateProjection(input) {
   let privateRemainingDepreciableBuilding = privateDepreciableBuildingBase;
   // Tracks the total depreciable base for the private comparison including AfA-qualifying maintenance
   let privateEffectiveDepreciableBase = privateDepreciableBuildingBase;
+  let privateAfaSwitched = false;
+  let privateAfaFixedLinear = 0;
 
   // Vergleichsszenario: Gleiches Vermögen komplett in ETF (keine Immobilie)
   // Startet mit demselben Stiftungskapital, kein Darlehen, keine Immobilie, nur ETF
@@ -373,10 +422,18 @@ export function calculateProjection(input) {
         year,
       );
       annualInterest = remainingLoan * yearLoanInterestRate;
-      annualDepreciation = Math.min(
-        remainingDepreciableBuildingValue,
-        effectiveDepreciableBase * input.depreciationRate,
-      );
+      const foundationDep = calculateYearlyDepreciation({
+        method: input.depreciationMethod ?? "linear",
+        remainingValue: remainingDepreciableBuildingValue,
+        initialBase: effectiveDepreciableBase,
+        linearRate: input.depreciationRate,
+        ownershipYear: year - (purchaseYear ?? 0),
+        switchedToLinear: foundationAfaSwitched,
+        fixedLinearAmount: foundationAfaFixedLinear,
+      });
+      annualDepreciation = foundationDep.amount;
+      foundationAfaSwitched = foundationDep.switchedToLinear;
+      foundationAfaFixedLinear = foundationDep.fixedLinearAmount;
       taxableResult =
         yearlyRent -
         yearlyAdminCost -
@@ -523,10 +580,18 @@ export function calculateProjection(input) {
     privateCash -= privateMaintCashOut;
 
     // Vergleichsszenario: Privatvermietung – kein Darlehen, keine Verwaltungskosten, Steuern auf Miete
-    const privateDepreciation = Math.min(
-      privateRemainingDepreciableBuilding,
-      privateEffectiveDepreciableBase * input.depreciationRate,
-    );
+    const privateDep = calculateYearlyDepreciation({
+      method: input.depreciationMethod ?? "linear",
+      remainingValue: privateRemainingDepreciableBuilding,
+      initialBase: privateEffectiveDepreciableBase,
+      linearRate: input.depreciationRate,
+      ownershipYear: year,
+      switchedToLinear: privateAfaSwitched,
+      fixedLinearAmount: privateAfaFixedLinear,
+    });
+    const privateDepreciation = privateDep.amount;
+    privateAfaSwitched = privateDep.switchedToLinear;
+    privateAfaFixedLinear = privateDep.fixedLinearAmount;
     const privateTaxableRentalIncome = yearlyRent - privateDepreciation - privateMaintFullDeduction - privateMaintSpreadDeduction;
     const privateIncomeTax = privateTaxableRentalIncome * yearPersonalTaxRate;
     privateCash += yearlyRent - privateIncomeTax;
@@ -987,7 +1052,11 @@ export function calculateProjection(input) {
     initialCash,
     deferredPurchase,
     purchaseYear,
-    annualDepreciationBase: depreciableBuildingBase * input.depreciationRate,
+    annualDepreciationBase:
+      depreciableBuildingBase *
+      ((input.depreciationMethod ?? "linear") === "degressive"
+        ? DEGRESSIVE_AFA_RATE
+        : input.depreciationRate),
     propertyExitComparison,
     rows,
   };

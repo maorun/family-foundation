@@ -1646,3 +1646,60 @@ describe("calculateStructureCostVsTaxSavings", () => {
     expect(analysis.finalTaxSaving).toBe(-9500);
   });
 });
+
+describe("degressive depreciation (§ 7 Abs. 5a EStG)", () => {
+  it("computes 5 % degressive AfA for the first 3 years, switches to linear, and never exceeds building value", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "1000000",
+        loanAmount: "0",
+        buildingValue: "400000",
+        landValue: "100000",
+        realEstateTaxRate: "0",
+        depreciationRate: "3",
+        projectionYears: "50",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+      false,
+      false,
+      false,
+      [],
+      false,
+      false,
+      1,
+      true,
+      [],
+      "degressive",
+    );
+    const result = calculateProjection(input);
+
+    // Year 1: 400,000 * 5% = 20,000
+    expect(result.rows[1].guvDepreciation).toBeCloseTo(20000, 2);
+    // Year 2: 380,000 * 5% = 19,000
+    expect(result.rows[2].guvDepreciation).toBeCloseTo(19000, 2);
+    // Year 3: 361,000 * 5% = 18,050
+    expect(result.rows[3].guvDepreciation).toBeCloseTo(18050, 2);
+
+    // Switch to linear occurs in year 15 when 1 / (33.333 - 14) > 5%
+    // Year 14 is still degressive (< year 13), year 15 switches (> year 14 * 0.95) and stays constant
+    expect(result.rows[14].guvDepreciation).toBeLessThan(result.rows[13].guvDepreciation);
+    expect(result.rows[15].guvDepreciation).toBeGreaterThan(result.rows[14].guvDepreciation * 0.95);
+    expect(result.rows[16].guvDepreciation).toBeCloseTo(result.rows[15].guvDepreciation, 2);
+
+    const totalDepreciation = result.rows
+      .slice(1)
+      .reduce((sum, row) => sum + row.guvDepreciation, 0);
+    expect(totalDepreciation).toBeLessThanOrEqual(400000 + 1e-6);
+  });
+});

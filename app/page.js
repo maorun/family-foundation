@@ -14,6 +14,8 @@ import {
   DEFAULT_PERSONAL_TAX_STEPS,
   DEFAULT_RELATIONSHIP_ID,
   DEFAULT_RESULT,
+  DEGRESSIVE_AFA_RATE,
+  DEPRECIATION_METHOD_OPTIONS,
   DISTRIBUTION_FIELD_IDS,
   ERBERSATZ_CHILD_ALLOWANCE,
   ERBERSATZ_CHILDREN,
@@ -99,6 +101,7 @@ function calculateResultFromConfig(config) {
       normalized.donorCount,
       normalized.erbersatzInstallment,
       loanInterestValidation.parsedSteps,
+      normalized.depreciationMethod,
     ),
   );
 }
@@ -125,6 +128,7 @@ function toScenarioConfig(state) {
     lenderIsTenant: state.lenderIsTenant,
     tenantRentFromExternalFunds: state.tenantRentFromExternalFunds,
     founderPaysSetupCost: state.founderPaysSetupCost,
+    depreciationMethod: state.depreciationMethod,
     maintenanceEvents: state.maintenanceEvents,
   };
 }
@@ -299,6 +303,7 @@ export default function Home() {
       lenderIsTenant,
       tenantRentFromExternalFunds,
       founderPaysSetupCost,
+      depreciationMethod,
       maintenanceEvents,
       scenarios,
       scenarioNameInput,
@@ -327,6 +332,7 @@ export default function Home() {
     lenderIsTenant: false,
     tenantRentFromExternalFunds: false,
     founderPaysSetupCost: false,
+    depreciationMethod: "linear",
     maintenanceEvents: [],
     scenarios: [],
     scenarioNameInput: "",
@@ -479,6 +485,7 @@ export default function Home() {
               lenderIsTenant,
               tenantRentFromExternalFunds,
               founderPaysSetupCost,
+              depreciationMethod,
               maintenanceEvents,
             },
             scenarios,
@@ -510,6 +517,7 @@ export default function Home() {
     lenderIsTenant,
     tenantRentFromExternalFunds,
     founderPaysSetupCost,
+    depreciationMethod,
     maintenanceEvents,
     scenarios,
   ]);
@@ -648,9 +656,12 @@ export default function Home() {
       realEstateOnly: true,
     },
     {
-      title: "AfA p.a.",
+      title: result.input.depreciationMethod === "degressive" ? "AfA (Jahr 1)" : "AfA p.a.",
       value: formatCurrency(result.annualDepreciationBase),
-      detail: `${formatPercent(result.input.depreciationRate * 100)} auf ${formatCurrency(result.depreciableBuildingBase)}${result.deferredPurchase && result.purchaseYear !== null ? ` (ab Jahr ${result.purchaseYear})` : ""}`,
+      detail:
+        result.input.depreciationMethod === "degressive"
+          ? `${formatPercent(DEGRESSIVE_AFA_RATE * 100)} degressiv (§ 7 Abs. 5a EStG) auf ${formatCurrency(result.depreciableBuildingBase)}${result.deferredPurchase && result.purchaseYear !== null ? ` (ab Jahr ${result.purchaseYear})` : ""}`
+          : `${formatPercent(result.input.depreciationRate * 100)} auf ${formatCurrency(result.depreciableBuildingBase)}${result.deferredPurchase && result.purchaseYear !== null ? ` (ab Jahr ${result.purchaseYear})` : ""}`,
       realEstateOnly: true,
     },
     {
@@ -1364,9 +1375,21 @@ export default function Home() {
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
                 validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
+                currentState.depreciationMethod,
               ),
             )
           : currentState.result,
+      };
+    });
+  }
+
+  function handleDepreciationMethodChange(nextMethod) {
+    setState((currentState) => {
+      const nextDepreciationMethod = nextMethod === "degressive" ? "degressive" : "linear";
+      const nextState = { ...currentState, depreciationMethod: nextDepreciationMethod };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
       };
     });
   }
@@ -1991,6 +2014,7 @@ export default function Home() {
         lenderIsTenant,
         tenantRentFromExternalFunds,
         founderPaysSetupCost,
+        depreciationMethod,
         maintenanceEvents,
       }),
     );
@@ -2389,6 +2413,23 @@ export default function Home() {
                         {BUNDESLAENDER.map((bl) => (
                           <option key={bl.name} value={bl.name}>
                             {bl.name} ({bl.rate} %)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className={styles.bundeslandRow}>
+                      <label htmlFor="depreciationMethod" className={styles.fieldLabel}>
+                        AfA-Methode (§ 7 EStG)
+                      </label>
+                      <select
+                        id="depreciationMethod"
+                        value={depreciationMethod}
+                        onChange={(event) => handleDepreciationMethodChange(event.target.value)}
+                        className={styles.fieldInput}
+                      >
+                        {DEPRECIATION_METHOD_OPTIONS.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {option.label}
                           </option>
                         ))}
                       </select>

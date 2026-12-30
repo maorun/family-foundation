@@ -306,3 +306,67 @@ export function calculateUsufructValue({ donorAge, annualYield, giftValue }) {
   };
 }
 
+/**
+ * Berechnet die Verschonung für Betriebsvermögen nach §§ 13a, 13b ErbStG (85 % oder 100 %) inkl. Nachversteuerung.
+ *
+ * @param {object} params
+ * @param {number} params.businessAssetValue Wert des übertragenen Betriebsvermögens (€)
+ * @param {string} [params.reliefOption] "85" (Regelverschonung) oder "100" (Optionsverschonung)
+ * @param {number} [params.giftTaxAllowance] Persönlicher Freibetrag (€)
+ * @param {string} [params.giftTaxClass] Steuerklasse ("I" | "II" | "III")
+ * @param {boolean} [params.payrollFulfilled] Lohnsummenfrist eingehalten
+ * @param {boolean} [params.holdingPeriodFulfilled] Behaltensfrist (5 bzw. 7 Jahre) eingehalten
+ */
+export function calculateBusinessAssetRelief({
+  businessAssetValue,
+  reliefOption = "85",
+  giftTaxAllowance = 0,
+  giftTaxClass = "I",
+  payrollFulfilled = true,
+  holdingPeriodFulfilled = true,
+}) {
+  const safeValue = Math.max(0, Number(businessAssetValue) || 0);
+  const safeAllowance = Math.max(0, Number(giftTaxAllowance) || 0);
+  const isFullRelief = reliefOption === "100";
+  const reliefRate = isFullRelief ? 1.0 : 0.85;
+  const requiredHoldingYears = isFullRelief ? 7 : 5;
+
+  const exemptValue = safeValue * reliefRate;
+  const remainderBeforeAllowance = Math.max(0, safeValue - exemptValue);
+
+  // Abzugsbetrag nach § 13a Abs. 2 ErbStG (150.000 € bei Regelverschonung, Abschmelzung um 50 % des Überschusses)
+  const abzugsbetrag = isFullRelief
+    ? 0
+    : Math.max(0, 150_000 - Math.max(0, remainderBeforeAllowance - 150_000) * 0.5);
+
+  const safeTaxClass = giftTaxClass === "II" || giftTaxClass === "III" ? giftTaxClass : "I";
+  const valueAfterRelief = Math.max(0, remainderBeforeAllowance - abzugsbetrag);
+  const taxableWithRelief = Math.max(0, valueAfterRelief - safeAllowance);
+  const initialGiftTax = calculateGiftTaxByBrackets(taxableWithRelief, safeTaxClass);
+
+  const taxableWithoutRelief = Math.max(0, safeValue - safeAllowance);
+  const fullGiftTaxWithoutRelief = calculateGiftTaxByBrackets(taxableWithoutRelief, safeTaxClass);
+
+  const conditionsFulfilled = Boolean(payrollFulfilled) && Boolean(holdingPeriodFulfilled);
+  const clawbackTax = conditionsFulfilled
+    ? 0
+    : Math.max(0, fullGiftTaxWithoutRelief - initialGiftTax);
+
+  return {
+    businessAssetValue: safeValue,
+    reliefOption: isFullRelief ? "100" : "85",
+    reliefRate,
+    requiredHoldingYears,
+    exemptValue,
+    abzugsbetrag,
+    valueAfterRelief,
+    initialGiftTax,
+    fullGiftTaxWithoutRelief,
+    taxSavingWithRelief: Math.max(0, fullGiftTaxWithoutRelief - initialGiftTax),
+    conditionsFulfilled,
+    clawbackTax,
+    effectiveGiftTax: initialGiftTax + clawbackTax,
+  };
+}
+
+

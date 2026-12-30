@@ -12,6 +12,7 @@ import {
   calculateAbgeltungsteuerWithChurchTax,
   calculateBestPropertySaleYear,
   calculateBreakEvenYear,
+  calculateBusinessAssetRelief,
   calculateCashReserveAnalysis,
   calculateCostDetailsBreakdown,
   calculateDirectShareTaxes,
@@ -21,12 +22,14 @@ import {
   calculateEtfCostComparison,
   calculateGiftTaxByBrackets,
   calculateGiftTaxWith10YearAggregation,
+  calculateListedBuildingAfa7i,
   calculateLoanToEndowmentRatioAnalysis,
   calculateLocationComparison,
   calculateOptimalDistributionSplit,
   calculateProjection,
   calculateRefinancingBreakEven,
   calculateSensitivityMatrix2D,
+  calculateSolarSystemAnalysis,
   calculateSonderAfa7b,
   calculateStructureCostVsTaxSavings,
   calculateTaxBreakdown,
@@ -2867,5 +2870,95 @@ describe("calculateCashReserveAnalysis", () => {
     expect(sixMonths.annualNetInterest).toBeLessThan(sixMonths.annualGrossInterest);
   });
 });
+
+describe("Vacancy and rent loss", () => {
+  it("reduces rent by 5% for 5% vacancy and matches baseline at 0%", () => {
+    const fullRent = calculateYearlyRent({
+      baseMonthlyRent: 2_000,
+      year: 1,
+      rentModel: "growth",
+      vacancyRate: 0,
+    });
+    const vacantRent = calculateYearlyRent({
+      baseMonthlyRent: 2_000,
+      year: 1,
+      rentModel: "growth",
+      vacancyRate: 0.05,
+    });
+    expect(fullRent).toBe(24_000);
+    expect(vacantRent).toBeCloseTo(fullRent * 0.95, 2);
+  });
+});
+
+describe("calculateSolarSystemAnalysis (§ 3 Nr. 72 EStG)", () => {
+  it("treats yield as tax-free up to 30 kWp and warns when exceeding limit", () => {
+    const withinLimit = calculateSolarSystemAnalysis({
+      cost: 15_000,
+      annualYield: 1_800,
+      usefulLifeYears: 20,
+      capacityKwp: 10,
+    });
+    expect(withinLimit.isTaxFree).toBe(true);
+    expect(withinLimit.warning).toBeNull();
+    expect(withinLimit.annualTax).toBe(0);
+    expect(withinLimit.annualNetYield).toBe(1_800);
+
+    const aboveLimit = calculateSolarSystemAnalysis({
+      cost: 45_000,
+      annualYield: 5_000,
+      usefulLifeYears: 20,
+      capacityKwp: 35,
+    });
+    expect(aboveLimit.isTaxFree).toBe(false);
+    expect(aboveLimit.warning).toBeTruthy();
+    expect(aboveLimit.annualTax).toBeGreaterThan(0);
+  });
+});
+
+describe("calculateBusinessAssetRelief (§§ 13a/13b ErbStG)", () => {
+  it("calculates 85% relief and applies clawback tax when holding period fails", () => {
+    const withRelief = calculateBusinessAssetRelief({
+      businessAssetValue: 2_000_000,
+      reliefOption: "85",
+      giftTaxAllowance: 100_000,
+      giftTaxClass: "I",
+      payrollFulfilled: true,
+      holdingPeriodFulfilled: true,
+    });
+    expect(withRelief.exemptValue).toBe(1_700_000);
+    expect(withRelief.initialGiftTax).toBeLessThan(withRelief.fullGiftTaxWithoutRelief);
+    expect(withRelief.clawbackTax).toBe(0);
+
+    const failedHolding = calculateBusinessAssetRelief({
+      businessAssetValue: 2_000_000,
+      reliefOption: "85",
+      giftTaxAllowance: 100_000,
+      giftTaxClass: "I",
+      payrollFulfilled: true,
+      holdingPeriodFulfilled: false,
+    });
+    expect(failedHolding.clawbackTax).toBeGreaterThan(0);
+    expect(failedHolding.effectiveGiftTax).toBeCloseTo(withRelief.fullGiftTaxWithoutRelief, 2);
+  });
+});
+
+describe("calculateListedBuildingAfa7i (§ 7i EStG)", () => {
+  it("applies 9% for years 1-8 and 7% for years 9-12 summing to 100% of modernization cost", () => {
+    const cost = 100_000;
+    let total = 0;
+    for (let y = 1; y <= 12; y += 1) {
+      const dep = calculateListedBuildingAfa7i({ modernizationCost: cost, year: y });
+      if (y <= 8) {
+        expect(dep).toBeCloseTo(9_000, 2);
+      } else {
+        expect(dep).toBeCloseTo(7_000, 2);
+      }
+      total += dep;
+    }
+    expect(total).toBeCloseTo(cost, 2);
+    expect(calculateListedBuildingAfa7i({ modernizationCost: cost, year: 13 })).toBe(0);
+  });
+});
+
 
 

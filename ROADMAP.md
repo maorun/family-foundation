@@ -35,41 +35,7 @@ No open entry.
 
 ## Priority 4
 
-### Vacancy and rent loss
-
-- **Rank:** Feature model. Total 20/40 (use 6, tax 1, harmony 7, safety 6). Effort S. Estimate.
-- **Area:** real-estate, cost.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The app assumes rent for each month. Vacancy and tenant change cause rent loss. The app overstates the income.
-- **Goal:** Add a yearly vacancy rate in percent. Decrease the rent by this rate.
-- **Acceptance test:** A unit test with 5 % vacancy gives 95 % of the rent. A rate of 0 % gives the same result as before.
-
-### Solar power system on the property
-
-- **Rank:** Feature model. Total 20/40 (use 4, tax 6, harmony 4, safety 6). Effort M. Estimate.
-- **Area:** real-estate, tax.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** Income from small solar power systems is free of income tax (§ 3 Nr. 72 EStG). The app cannot model the investment and the income.
-- **Goal:** Add an optional solar power system with cost, yearly yield, and useful life. Treat the income as tax-free within the legal limits.
-- **Acceptance test:** A unit test checks the income without tax within the limits. A system above the limit shows a warning.
-
-### Relief for business assets
-
-- **Rank:** Feature model. Total 19/40 (use 4, tax 7, harmony 4, safety 4). Effort L. Estimate.
-- **Area:** tax.
-- **Code:** `app/lib/tax.js`, `app/lib/projection.js`, `app/page.js`.
-- **Problem:** A founder can give shares of a family business. §§ 13a and 13b ErbStG give a relief of 85 % or 100 % for business assets. The app cannot model this.
-- **Goal:** Add a business asset value and a relief option. Check the payroll rule and the holding period. Add the tax back if the conditions fail.
-- **Acceptance test:** A unit test checks the gift tax with 85 % relief. A unit test checks the back tax when the holding period fails.
-
-### Depreciation for listed buildings
-
-- **Rank:** Feature model. Total 16/40 (use 3, tax 6, harmony 4, safety 3). Effort M. Estimate.
-- **Area:** real-estate, tax.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** § 7i EStG gives a higher depreciation for modernization costs of listed buildings: 9 % for 8 years and 7 % for 4 years. The app does not model it.
-- **Goal:** Add a modernization cost for a listed building. Apply the § 7i EStG rates to this cost.
-- **Acceptance test:** A unit test checks the depreciation for years 1 to 12. The sum is equal to the modernization cost.
+No open entry.
 
 ## Priority 5
 

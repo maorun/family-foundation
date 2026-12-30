@@ -209,6 +209,7 @@ export function calculateOptimalDistributionSplit({
  * @param {number} [params.rentGrowthRate] Jährliche Steigerungsrate (Standard: inflationRate)
  * @param {number} [params.inflationRate] Inflationsrate (für Indexmiete)
  * @param {Array<{year: number, monthlyRent: number}>} [params.rentSteps] Staffelmieten
+ * @param {number} [params.vacancyRate] Leerstandsquote (Dezimalwert, z. B. 0.05 für 5 %)
  */
 export function calculateYearlyRent({
   baseMonthlyRent,
@@ -217,29 +218,37 @@ export function calculateYearlyRent({
   rentGrowthRate,
   inflationRate = 0,
   rentSteps = [],
+  vacancyRate = 0,
 }) {
   const safeBase = Math.max(0, Number(baseMonthlyRent) || 0);
   const safeYear = Math.max(1, Math.round(Number(year) || 1));
+  const clampedVacancy = Math.min(1, Math.max(0, Number(vacancyRate) || 0));
+  const occupancyFactor = 1 - clampedVacancy;
 
   if (rentModel === "stepped" && Array.isArray(rentSteps) && rentSteps.length > 0) {
     const applicable = rentSteps
       .filter((s) => Number(s?.year) >= 1 && Number(s?.year) <= safeYear)
       .sort((a, b) => Number(a.year) - Number(b.year));
     if (applicable.length > 0) {
-      return Math.max(0, Number(applicable[applicable.length - 1].monthlyRent) || 0) * 12;
+      return Math.max(0, Number(applicable[applicable.length - 1].monthlyRent) || 0) * 12 * occupancyFactor;
     }
-    return safeBase * 12;
+    return safeBase * 12 * occupancyFactor;
   }
 
   if (rentModel === "index") {
-    return safeBase * 12 * Math.pow(1 + Math.max(0, Number(inflationRate) || 0), safeYear - 1);
+    return (
+      safeBase *
+      12 *
+      Math.pow(1 + Math.max(0, Number(inflationRate) || 0), safeYear - 1) *
+      occupancyFactor
+    );
   }
 
   const rate =
     typeof rentGrowthRate === "number" && Number.isFinite(rentGrowthRate)
       ? Math.max(0, rentGrowthRate)
       : Math.max(0, Number(inflationRate) || 0);
-  return safeBase * 12 * Math.pow(1 + rate, safeYear - 1);
+  return safeBase * 12 * Math.pow(1 + rate, safeYear - 1) * occupancyFactor;
 }
 
 export function calculateProjection(input) {
@@ -575,6 +584,7 @@ export function calculateProjection(input) {
       rentGrowthRate: input.rentGrowthRate,
       inflationRate: input.inflationRate,
       rentSteps: input.rentSteps,
+      vacancyRate: input.vacancyRate ?? 0,
     });
     const yearlyAdminCost = baseAnnualAdminCost * Math.pow(1 + costInflationRate, year - 1);
     const yearlyRunningPropertyCost = annualRunningPropertyCost * inflationFactor;
@@ -744,7 +754,12 @@ export function calculateProjection(input) {
         remainingInventoryValue,
         inventoryValue / inventoryUsefulLifeYears,
       );
-      annualDepreciation = foundationBuildingDep + foundationInventoryDep;
+      const foundationListed7iDep = calculateListedBuildingAfa7i({
+        modernizationCost: input.listedBuildingModernizationCost ?? 0,
+        year: year - (purchaseYear ?? 0),
+      });
+      annualDepreciation =
+        foundationBuildingDep + foundationInventoryDep + foundationListed7iDep;
       foundationAfaSwitched = foundationDep.switchedToLinear;
       foundationAfaFixedLinear = foundationDep.fixedLinearAmount;
       taxableResult =
@@ -2490,6 +2505,71 @@ export function calculateCashReserveAnalysis(
     reserveFamilyWealth,
     lostReturnVsEtf: Math.max(0, baseFamilyWealth - reserveFamilyWealth),
   };
+}
+
+/**
+ * Analysiert eine Photovoltaikanlage auf der Immobilie (§ 3 Nr. 72 EStG: steuerfrei bis 30 kWp).
+ *
+ * @param {object} params
+ * @param {number} [params.cost] Anschaffungskosten (€)
+ * @param {number} [params.annualYield] Jährlicher Ertrag (€)
+ * @param {number} [params.usefulLifeYears] Nutzungsdauer in Jahren
+ * @param {number} [params.capacityKwp] Nennleistung in kWp
+ * @param {number} [params.taxRate] Steuersatz bei Überschreitung (Standard: KSt + SolZ)
+ */
+export function calculateSolarSystemAnalysis({
+  cost = 0,
+  annualYield = 0,
+  usefulLifeYears = 20,
+  capacityKwp = 10,
+  taxRate = KST_COMBINED_RATE,
+}) {
+  const safeCost = Math.max(0, Number(cost) || 0);
+  const safeYield = Math.max(0, Number(annualYield) || 0);
+  const safeLife = Math.max(1, Math.round(Number(usefulLifeYears) || 20));
+  const safeKwp = Math.max(0, Number(capacityKwp) || 0);
+  const safeTaxRate = Math.max(0, Number(taxRate) || 0);
+
+  const isTaxFree = safeKwp <= 30;
+  const warning = isTaxFree
+    ? null
+    : "Leistung über 30 kWp: Steuerbefreiung nach § 3 Nr. 72 EStG wird überschritten.";
+
+  const annualDepreciation = safeCost / safeLife;
+  const taxableYield = isTaxFree ? 0 : Math.max(0, safeYield - annualDepreciation);
+  const annualTax = taxableYield * safeTaxRate;
+  const annualNetYield = safeYield - annualTax;
+  const totalNetProfit = annualNetYield * safeLife - safeCost;
+
+  return {
+    cost: safeCost,
+    annualYield: safeYield,
+    usefulLifeYears: safeLife,
+    capacityKwp: safeKwp,
+    isTaxFree,
+    warning,
+    annualDepreciation,
+    annualTax,
+    annualNetYield,
+    totalNetProfit,
+  };
+}
+
+/**
+ * Berechnet die Denkmal-AfA nach § 7i EStG (9 % für Jahre 1–8, 7 % für Jahre 9–12).
+ *
+ * @param {object} params
+ * @param {number} params.modernizationCost Begünstigte Sanierungskosten (€)
+ * @param {number} params.year Besitzjahr (>= 1)
+ * @returns {number}
+ */
+export function calculateListedBuildingAfa7i({ modernizationCost = 0, year = 1 }) {
+  const safeCost = Math.max(0, Number(modernizationCost) || 0);
+  const safeYear = Math.round(Number(year) || 0);
+  if (safeCost <= 0 || safeYear < 1 || safeYear > 12) {
+    return 0;
+  }
+  return safeYear <= 8 ? safeCost * 0.09 : safeCost * 0.07;
 }
 
 export const DEFAULT_RESULT = calculateProjection({

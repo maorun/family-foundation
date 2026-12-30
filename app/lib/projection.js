@@ -29,6 +29,7 @@ import {
   calculateEffectiveDestinatarTaxRate,
   calculateGiftTaxByBrackets,
   calculateGiftTaxWith10YearAggregation,
+  calculateUsufructValue,
   computePropertyExitComparison,
   getLoanInterestRateForYear,
   getPersonalTaxRateForYear,
@@ -198,17 +199,86 @@ export function calculateOptimalDistributionSplit({
   };
 }
 
+/**
+ * Berechnet die Jahresmiete je nach Mietmodell (Wachstumsrate, Indexmiete oder Staffelmiete).
+ *
+ * @param {object} params
+ * @param {number} params.baseMonthlyRent Anfangsmiete pro Monat in Euro
+ * @param {number} params.year Projektionsjahr (>= 1)
+ * @param {string} [params.rentModel] "growth" | "index" | "stepped"
+ * @param {number} [params.rentGrowthRate] Jährliche Steigerungsrate (Standard: inflationRate)
+ * @param {number} [params.inflationRate] Inflationsrate (für Indexmiete)
+ * @param {Array<{year: number, monthlyRent: number}>} [params.rentSteps] Staffelmieten
+ */
+export function calculateYearlyRent({
+  baseMonthlyRent,
+  year,
+  rentModel = "growth",
+  rentGrowthRate,
+  inflationRate = 0,
+  rentSteps = [],
+}) {
+  const safeBase = Math.max(0, Number(baseMonthlyRent) || 0);
+  const safeYear = Math.max(1, Math.round(Number(year) || 1));
+
+  if (rentModel === "stepped" && Array.isArray(rentSteps) && rentSteps.length > 0) {
+    const applicable = rentSteps
+      .filter((s) => Number(s?.year) >= 1 && Number(s?.year) <= safeYear)
+      .sort((a, b) => Number(a.year) - Number(b.year));
+    if (applicable.length > 0) {
+      return Math.max(0, Number(applicable[applicable.length - 1].monthlyRent) || 0) * 12;
+    }
+    return safeBase * 12;
+  }
+
+  if (rentModel === "index") {
+    return safeBase * 12 * Math.pow(1 + Math.max(0, Number(inflationRate) || 0), safeYear - 1);
+  }
+
+  const rate =
+    typeof rentGrowthRate === "number" && Number.isFinite(rentGrowthRate)
+      ? Math.max(0, rentGrowthRate)
+      : Math.max(0, Number(inflationRate) || 0);
+  return safeBase * 12 * Math.pow(1 + rate, safeYear - 1);
+}
+
 export function calculateProjection(input) {
   const propertyValue = input.buildingValue + input.landValue;
   const annualRent = input.monthlyRent * 12;
-  const foundationSetupCost = Math.max(0, input.foundationSetupCost ?? 0);
+  const costDetails = input.costDetails?.enabled ? input.costDetails : null;
+  const foundationSetupCost = costDetails
+    ? Math.max(0, (costDetails.notary || 0) + (costDetails.supervisoryAuthority || 0))
+    : Math.max(0, input.foundationSetupCost ?? 0);
+  const baseAnnualAdminCost = costDetails
+    ? Math.max(
+        0,
+        (costDetails.taxAdviser || 0) +
+          (costDetails.annualAccounts || 0) +
+          (costDetails.bankFees || 0),
+      )
+    : Math.max(0, input.annualAdminCost ?? 0);
+  const costInflationRate =
+    costDetails && typeof costDetails.costInflationRate === "number"
+      ? Math.max(0, costDetails.costInflationRate)
+      : input.inflationRate;
+
   const founderPaysSetupCost = input.founderPaysSetupCost ?? false;
   // When the founder/lender pays the setup costs out of their own pocket, the
   // foundation does not bear them – only the person's initial cash is reduced.
   const foundationEffectiveSetupCost = founderPaysSetupCost ? 0 : foundationSetupCost;
+
+  const usufructInfo = input.usufruct?.enabled
+    ? calculateUsufructValue({
+        donorAge: input.usufruct.donorAge ?? 60,
+        annualYield: input.usufruct.annualYield ?? 0,
+        giftValue: input.initialCapital,
+      })
+    : null;
+  const effectiveGiftCapital = usufructInfo ? usufructInfo.netGiftValue : input.initialCapital;
+
   const donorCount = Math.max(1, Math.round(input.donorCount ?? 1));
   const perDonorAllowance = Math.max(0, input.giftTaxAllowance ?? 0);
-  const perDonorCapital = input.initialCapital / donorCount;
+  const perDonorCapital = effectiveGiftCapital / donorCount;
   const perDonorTaxableBase = Math.max(0, perDonorCapital - perDonorAllowance);
   const giftTaxAllowance = perDonorAllowance * donorCount;
   const taxableGiftBase = perDonorTaxableBase * donorCount;
@@ -498,8 +568,15 @@ export function calculateProjection(input) {
       propertyValue * Math.pow(1 + (input.propertyAppreciationRate ?? 0), year);
     const yearPersonalTaxRate = getPersonalTaxRateForYear(input.personalTaxSteps, year);
     const inflationFactor = Math.pow(1 + input.inflationRate, year - 1);
-    const yearlyRent = annualRent * inflationFactor;
-    const yearlyAdminCost = input.annualAdminCost * inflationFactor;
+    const yearlyRent = calculateYearlyRent({
+      baseMonthlyRent: input.monthlyRent,
+      year,
+      rentModel: input.rentModel,
+      rentGrowthRate: input.rentGrowthRate,
+      inflationRate: input.inflationRate,
+      rentSteps: input.rentSteps,
+    });
+    const yearlyAdminCost = baseAnnualAdminCost * Math.pow(1 + costInflationRate, year - 1);
     const yearlyRunningPropertyCost = annualRunningPropertyCost * inflationFactor;
 
     let additionalEndowmentGross = 0;
@@ -754,6 +831,14 @@ export function calculateProjection(input) {
       taxableResult = -yearlyAdminCost;
       foundationCashFlow = -yearlyAdminCost;
       foundationCash += foundationCashFlow;
+    }
+
+    // Vorbehaltsnießbrauch (§ 14 BewG): Ertrag fließt bis zum Ende der Nießbrauchsdauer an den Schenker
+    if (usufructInfo && year <= usufructInfo.expectedDurationYears && usufructInfo.cappedAnnualYield > 0) {
+      const usufructYieldThisYear = usufructInfo.cappedAnnualYield;
+      foundationCash -= usufructYieldThisYear;
+      taxableResult -= usufructYieldThisYear;
+      personCash += usufructYieldThisYear * (1 - yearPersonalTaxRate);
     }
 
     // Körperschaftsteuer (KSt 15 % + SolZ 5,5 %) mit Verlustvortrag (§ 10d EStG i.V.m. § 8 KStG)
@@ -1053,8 +1138,24 @@ export function calculateProjection(input) {
     const foundationVorabCarryforwardUsed = Math.min(taxLossCarryforward, foundationVorabTaxableGainEst);
     taxLossCarryforward -= foundationVorabCarryforwardUsed;
 
+    const cashReserveMonths = Math.max(0, input.cashReserveMonths ?? 0);
+    const cashReserveInterestRate = Math.max(0, input.cashReserveInterestRate ?? 0.02);
+    const targetCashReserve =
+      cashReserveMonths > 0
+        ? (yearlyAdminCost + yearlyRunningPropertyCost) * (cashReserveMonths / 12)
+        : 0;
+    let retainedCashReserve = 0;
+    if (targetCashReserve > 0 && foundationCash > 0) {
+      retainedCashReserve = Math.min(foundationCash, targetCashReserve);
+      const reserveGrossInterest = retainedCashReserve * cashReserveInterestRate;
+      const reserveInterestTax = reserveGrossInterest * KST_COMBINED_RATE;
+      foundationCash += reserveGrossInterest - reserveInterestTax;
+    }
+    const etfSweepCash =
+      targetCashReserve > 0 ? Math.max(0, foundationCash - retainedCashReserve) : foundationCash;
+
     const foundationEtf = applyEtfYear({
-      cash: foundationCash,
+      cash: etfSweepCash,
       etfBalance: foundationEtfBalance,
       etfContributions: foundationEtfContributions,
       etfTaxedGains: foundationEtfTaxedGains,
@@ -1065,7 +1166,10 @@ export function calculateProjection(input) {
       partialExemptionRate: input.foundationEtfPartialExemptionRate,
       distributionYield: etfDistributionYield,
     });
-    foundationCash = foundationEtf.cashAfterInvestment;
+    foundationCash =
+      targetCashReserve > 0
+        ? retainedCashReserve + foundationEtf.cashAfterInvestment
+        : foundationEtf.cashAfterInvestment;
     // Anpassen des Verlustvortrags auf den tatsächlich genutzten Anteil (für Randfall: Schätzung > Ist).
     const actualFoundationVorabCarryforwardUsed = Math.min(
       foundationVorabCarryforwardUsed,
@@ -2267,6 +2371,124 @@ export function calculateLoanToEndowmentRatioAnalysis(input, { totalCapital } = 
     totalCapital: capital,
     entries,
     bestEntry,
+  };
+}
+
+/**
+ * Summiert die einzelnen Gründungs- und laufenden Verwaltungskosten inkl. Anteil und Kosteninflation.
+ *
+ * @param {object} params
+ * @param {number} [params.notary] Notarkosten (einmalig)
+ * @param {number} [params.supervisoryAuthority] Stiftungsaufsicht / Anerkennung (einmalig)
+ * @param {number} [params.taxAdviser] Steuerberater p.a.
+ * @param {number} [params.annualAccounts] Jahresabschluss p.a.
+ * @param {number} [params.bankFees] Bankgebühren p.a.
+ * @param {number} [params.costInflationRate] Jährliche Kosteninflation (Dezimal)
+ * @param {number} [params.years] Betrachtungszeitraum in Jahren
+ */
+export function calculateCostDetailsBreakdown({
+  notary = 0,
+  supervisoryAuthority = 0,
+  taxAdviser = 0,
+  annualAccounts = 0,
+  bankFees = 0,
+  costInflationRate = 0,
+  years = 10,
+}) {
+  const safeNotary = Math.max(0, Number(notary) || 0);
+  const safeSupervisory = Math.max(0, Number(supervisoryAuthority) || 0);
+  const safeTaxAdviser = Math.max(0, Number(taxAdviser) || 0);
+  const safeAnnualAccounts = Math.max(0, Number(annualAccounts) || 0);
+  const safeBankFees = Math.max(0, Number(bankFees) || 0);
+  const safeInfl = Math.max(0, Number(costInflationRate) || 0);
+  const safeYears = Math.max(1, Math.round(Number(years) || 10));
+
+  const setupTotal = safeNotary + safeSupervisory;
+  const annualBaseTotal = safeTaxAdviser + safeAnnualAccounts + safeBankFees;
+
+  let multiYearAdminTotal = 0;
+  for (let y = 1; y <= safeYears; y += 1) {
+    multiYearAdminTotal += annualBaseTotal * Math.pow(1 + safeInfl, y - 1);
+  }
+  const grandTotal = setupTotal + multiYearAdminTotal;
+
+  const items = [
+    { key: "notary", label: "Notar (Gründung)", amount: safeNotary, type: "setup" },
+    {
+      key: "supervisoryAuthority",
+      label: "Stiftungsaufsicht (Gründung)",
+      amount: safeSupervisory,
+      type: "setup",
+    },
+    { key: "taxAdviser", label: "Steuerberater p.a.", amount: safeTaxAdviser, type: "annual" },
+    {
+      key: "annualAccounts",
+      label: "Jahresabschluss p.a.",
+      amount: safeAnnualAccounts,
+      type: "annual",
+    },
+    { key: "bankFees", label: "Bankgebühren p.a.", amount: safeBankFees, type: "annual" },
+  ].map((item) => {
+    const groupTotal = item.type === "setup" ? setupTotal : annualBaseTotal;
+    return {
+      ...item,
+      shareOfGroup: groupTotal > 0 ? item.amount / groupTotal : 0,
+    };
+  });
+
+  return {
+    setupTotal,
+    annualBaseTotal,
+    multiYearAdminTotal,
+    grandTotal,
+    items,
+  };
+}
+
+/**
+ * Analysiert den Liquiditätspuffer (in Kostenmonaten), die versteuerte Verzinsung und den entgangenen ETF-Ertrag.
+ *
+ * @param {object} input Validierter Projektions-Input
+ * @param {object} [options]
+ * @param {number} [options.cashReserveMonths] Anzahl Monate laufender Kosten als Reserve
+ * @param {number} [options.cashReserveInterestRate] Zinssatz der Liquiditätsreserve (Dezimal)
+ */
+export function calculateCashReserveAnalysis(
+  input,
+  { cashReserveMonths = 6, cashReserveInterestRate = 0.02 } = {},
+) {
+  const months = Math.max(0, Number(cashReserveMonths) || 0);
+  const interestRate = Math.max(0, Number(cashReserveInterestRate) || 0);
+
+  const baseSim = calculateProjection({ ...input, cashReserveMonths: 0, cashReserveInterestRate: 0 });
+  const reserveSim = calculateProjection({
+    ...input,
+    cashReserveMonths: months,
+    cashReserveInterestRate: interestRate,
+  });
+
+  const annualCostBase = (input.annualAdminCost || 0) + (input.annualRunningPropertyCost || 0);
+  const reserveAmount = annualCostBase * (months / 12);
+  const annualGrossInterest = reserveAmount * interestRate;
+  const annualInterestTax = annualGrossInterest * KST_COMBINED_RATE;
+  const annualNetInterest = annualGrossInterest - annualInterestTax;
+
+  const baseLast = baseSim.rows[baseSim.rows.length - 1] ?? null;
+  const reserveLast = reserveSim.rows[reserveSim.rows.length - 1] ?? null;
+  const baseFamilyWealth = (baseLast?.foundationWealth ?? 0) + (baseLast?.personAssetPosition ?? 0);
+  const reserveFamilyWealth =
+    (reserveLast?.foundationWealth ?? 0) + (reserveLast?.personAssetPosition ?? 0);
+
+  return {
+    cashReserveMonths: months,
+    cashReserveInterestRate: interestRate,
+    reserveAmount,
+    annualGrossInterest,
+    annualInterestTax,
+    annualNetInterest,
+    baseFamilyWealth,
+    reserveFamilyWealth,
+    lostReturnVsEtf: Math.max(0, baseFamilyWealth - reserveFamilyWealth),
   };
 }
 

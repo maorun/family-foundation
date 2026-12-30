@@ -237,3 +237,72 @@ export function calculateDirectShareTaxes({
     totalTax: gainKst + gainGewSt + dividendKst + dividendGewSt,
   };
 }
+
+/**
+ * Vervielfältiger-Stützstellen nach § 14 Abs. 1 BewG (BMF-Sterbetafel, gemittelt).
+ * @type {Array<[number, number]>}
+ */
+export const BEWG_14_MULTIPLIER_ANCHORS = [
+  [0, 18.5],
+  [20, 18.2],
+  [30, 17.8],
+  [40, 16.7],
+  [50, 15.1],
+  [55, 14.0],
+  [60, 12.7],
+  [65, 11.4],
+  [70, 9.9],
+  [75, 8.3],
+  [80, 6.7],
+  [85, 5.2],
+  [90, 3.9],
+  [95, 2.9],
+  [100, 2.0],
+];
+
+/**
+ * Interpoliert den Kapitalwert-Vervielfältiger nach § 14 BewG für ein Lebensalter.
+ *
+ * @param {number} age Lebensalter des Schenkers in Jahren
+ * @returns {number}
+ */
+export function getBewg14Multiplier(age) {
+  const safeAge = Math.max(0, Math.min(100, Number(age) || 0));
+  for (let i = 0; i < BEWG_14_MULTIPLIER_ANCHORS.length - 1; i += 1) {
+    const [a1, m1] = BEWG_14_MULTIPLIER_ANCHORS[i];
+    const [a2, m2] = BEWG_14_MULTIPLIER_ANCHORS[i + 1];
+    if (safeAge >= a1 && safeAge <= a2) {
+      const ratio = a2 === a1 ? 0 : (safeAge - a1) / (a2 - a1);
+      return m1 + ratio * (m2 - m1);
+    }
+  }
+  return BEWG_14_MULTIPLIER_ANCHORS[BEWG_14_MULTIPLIER_ANCHORS.length - 1][1];
+}
+
+/**
+ * Berechnet den Kapitalwert eines Vorbehaltsnießbrauchs nach § 14 BewG (inkl. § 16 BewG Begrenzung).
+ *
+ * @param {{ donorAge: number, annualYield: number, giftValue: number }} params
+ */
+export function calculateUsufructValue({ donorAge, annualYield, giftValue }) {
+  const safeGift = Math.max(0, Number(giftValue) || 0);
+  const safeYield = Math.max(0, Number(annualYield) || 0);
+  const multiplier = getBewg14Multiplier(donorAge);
+  // § 16 BewG: Jahreswert begrenzt auf Steuerwert / 18,6
+  const maxAnnualYield = safeGift / 18.6;
+  const cappedAnnualYield = Math.min(safeYield, maxAnnualYield);
+  const capitalizedValue = Math.min(safeGift, cappedAnnualYield * multiplier);
+  const netGiftValue = Math.max(0, safeGift - capitalizedValue);
+  const expectedDurationYears = Math.max(1, Math.round(multiplier));
+
+  return {
+    donorAge: Math.max(0, Math.min(100, Number(donorAge) || 0)),
+    multiplier,
+    annualYield: safeYield,
+    cappedAnnualYield,
+    capitalizedValue,
+    netGiftValue,
+    expectedDurationYears,
+  };
+}
+

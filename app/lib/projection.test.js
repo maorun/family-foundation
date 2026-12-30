@@ -12,6 +12,8 @@ import {
   calculateAbgeltungsteuerWithChurchTax,
   calculateBestPropertySaleYear,
   calculateBreakEvenYear,
+  calculateCashReserveAnalysis,
+  calculateCostDetailsBreakdown,
   calculateDirectShareTaxes,
   calculateDistributingVsAccumulatingComparison,
   calculateEffectiveDestinatarTaxRate,
@@ -28,6 +30,8 @@ import {
   calculateSonderAfa7b,
   calculateStructureCostVsTaxSavings,
   calculateTaxBreakdown,
+  calculateUsufructValue,
+  calculateYearlyRent,
   computeEtfSaleTaxData,
   computePartialEtfSale,
   createProjectionInput,
@@ -2710,4 +2714,158 @@ describe("calculateLoanToEndowmentRatioAnalysis", () => {
     expect(res.bestEntry.totalFamilyWealth).toBeCloseTo(maxWealth, 2);
   });
 });
+
+describe("calculateYearlyRent (rent indexation & stepped rent)", () => {
+  it("computes growth, index, and stepped rent models and matches baseline for growth", () => {
+    const base = calculateYearlyRent({
+      baseMonthlyRent: 2_000,
+      year: 5,
+      rentModel: "growth",
+      inflationRate: 0.02,
+    });
+    expect(base).toBeCloseTo(24_000 * Math.pow(1.02, 4), 2);
+
+    const indexed = calculateYearlyRent({
+      baseMonthlyRent: 2_000,
+      year: 5,
+      rentModel: "index",
+      inflationRate: 0.03,
+    });
+    expect(indexed).toBeCloseTo(24_000 * Math.pow(1.03, 4), 2);
+
+    const stepped = calculateYearlyRent({
+      baseMonthlyRent: 2_000,
+      year: 6,
+      rentModel: "stepped",
+      rentSteps: [
+        { year: 3, monthlyRent: 2_200 },
+        { year: 6, monthlyRent: 2_500 },
+      ],
+    });
+    expect(stepped).toBe(30_000);
+  });
+});
+
+describe("calculateUsufructValue & projection with usufruct (§ 14 BewG)", () => {
+  it("calculates capitalized usufruct for donor age and reduces gift tax in projection", () => {
+    const u = calculateUsufructValue({
+      donorAge: 60,
+      annualYield: 20_000,
+      giftValue: 1_000_000,
+    });
+    expect(u.multiplier).toBeCloseTo(12.7, 2);
+    expect(u.capitalizedValue).toBeCloseTo(254_000, 2);
+    expect(u.netGiftValue).toBeCloseTo(746_000, 2);
+
+    const effective = getEffectiveFormValues(
+      { ...DEFAULT_FORM_VALUES, initialCapital: "1000000", projectionYears: "15" },
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const baseInput = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+
+    const baseSim = calculateProjection(baseInput);
+    const usufructSim = calculateProjection({
+      ...baseInput,
+      usufruct: { enabled: true, donorAge: 60, annualYield: 20_000 },
+    });
+
+    expect(usufructSim.giftTax).toBeLessThan(baseSim.giftTax);
+  });
+});
+
+describe("calculateCostDetailsBreakdown & projection costDetails", () => {
+  it("matches single-value scenario when cost details sum equals setup and admin costs", () => {
+    const breakdown = calculateCostDetailsBreakdown({
+      notary: 3_000,
+      supervisoryAuthority: 1_500,
+      taxAdviser: 2_500,
+      annualAccounts: 1_500,
+      bankFees: 500,
+      costInflationRate: 0.02,
+      years: 10,
+    });
+    expect(breakdown.setupTotal).toBe(4_500);
+    expect(breakdown.annualBaseTotal).toBe(4_500);
+    expect(breakdown.items).toHaveLength(5);
+
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        foundationSetupCost: "4500",
+        annualAdminCost: "4500",
+        inflationRate: "2.0",
+        projectionYears: "10",
+      },
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const baseInput = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+
+    const singleSim = calculateProjection(baseInput);
+    const detailedSim = calculateProjection({
+      ...baseInput,
+      costDetails: {
+        enabled: true,
+        notary: 3_000,
+        supervisoryAuthority: 1_500,
+        taxAdviser: 2_500,
+        annualAccounts: 1_500,
+        bankFees: 500,
+        costInflationRate: 0.02,
+      },
+    });
+
+    expect(detailedSim.rows[9].foundationWealth).toBeCloseTo(singleSim.rows[9].foundationWealth, 2);
+  });
+});
+
+describe("calculateCashReserveAnalysis", () => {
+  it("calculates reserve amount, taxed interest, and matches baseline at 0 months", () => {
+    const effective = getEffectiveFormValues(
+      { ...DEFAULT_FORM_VALUES, annualAdminCost: "6000", projectionYears: "15" },
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+
+    const zeroReserve = calculateCashReserveAnalysis(input, {
+      cashReserveMonths: 0,
+      cashReserveInterestRate: 0.02,
+    });
+    expect(zeroReserve.reserveAmount).toBe(0);
+    expect(zeroReserve.reserveFamilyWealth).toBeCloseTo(zeroReserve.baseFamilyWealth, 2);
+
+    const sixMonths = calculateCashReserveAnalysis(input, {
+      cashReserveMonths: 6,
+      cashReserveInterestRate: 0.02,
+    });
+    expect(sixMonths.reserveAmount).toBeCloseTo(3_000, 2);
+    expect(sixMonths.annualGrossInterest).toBeCloseTo(60, 2);
+    expect(sixMonths.annualInterestTax).toBeGreaterThan(0);
+    expect(sixMonths.annualNetInterest).toBeLessThan(sixMonths.annualGrossInterest);
+  });
+});
+
 

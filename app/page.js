@@ -32,6 +32,8 @@ import {
   calculateAbgeltungsteuerWithChurchTax,
   calculateBestPropertySaleYear,
   calculateBreakEvenYear,
+  calculateCashReserveAnalysis,
+  calculateCostDetailsBreakdown,
   calculateDistributingVsAccumulatingComparison,
   calculateErbersatzTimingAnalysis,
   calculateEtfCostComparison,
@@ -43,6 +45,8 @@ import {
   calculateSensitivityMatrix2D,
   calculateStructureCostVsTaxSavings,
   calculateTaxBreakdown,
+  calculateUsufructValue,
+  calculateYearlyRent,
   createProjectionInput,
   createSvgLinePath,
   findBreakEvenGoalSeek,
@@ -476,6 +480,20 @@ export default function Home() {
   const [erbsTimingExtra, setErbsTimingExtra] = useState("20000");
   const [erbsTimingWindow, setErbsTimingWindow] = useState("5");
   const [loanRatioTotalCapital, setLoanRatioTotalCapital] = useState("");
+  const [rentModelOption, setRentModelOption] = useState("growth");
+  const [rentGrowthPct, setRentGrowthPct] = useState("2.0");
+  const [rentStepYear, setRentStepYear] = useState("5");
+  const [rentStepMonthly, setRentStepMonthly] = useState("2500");
+  const [usufructDonorAge, setUsufructDonorAge] = useState("60");
+  const [usufructAnnualYield, setUsufructAnnualYield] = useState("20000");
+  const [costNotary, setCostNotary] = useState("3000");
+  const [costSupervisory, setCostSupervisory] = useState("1500");
+  const [costTaxAdviser, setCostTaxAdviser] = useState("2500");
+  const [costAnnualAccounts, setCostAnnualAccounts] = useState("1500");
+  const [costBankFees, setCostBankFees] = useState("500");
+  const [costInflationPct, setCostInflationPct] = useState("2.0");
+  const [cashReserveMonths, setCashReserveMonths] = useState("6");
+  const [cashReserveRatePct, setCashReserveRatePct] = useState("2.0");
 
   // Local state for the property value slider UI
   const [propertyTotalStr, setPropertyTotalStr] = useState(() => {
@@ -4471,6 +4489,395 @@ export default function Home() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </section>
+          );
+        })()}
+
+        {includeRealEstate && (() => {
+          const parsedGrowthRate = Math.max(0, parseNumber(rentGrowthPct) ?? 0) / 100;
+          const parsedStepYear = Math.max(1, Math.round(parseNumber(rentStepYear) ?? 5));
+          const parsedStepMonthly = Math.max(0, parseNumber(rentStepMonthly) ?? 0);
+          const rentSteps = [{ year: parsedStepYear, monthlyRent: parsedStepMonthly }];
+          const rentSim = calculateProjection({
+            ...result.input,
+            rentModel: rentModelOption,
+            rentGrowthRate: parsedGrowthRate,
+            rentSteps,
+          });
+          const rentYear10 = calculateYearlyRent({
+            baseMonthlyRent: result.input.monthlyRent,
+            year: Math.min(10, result.input.projectionYears),
+            rentModel: rentModelOption,
+            rentGrowthRate: parsedGrowthRate,
+            inflationRate: result.input.inflationRate,
+            rentSteps,
+          });
+          const rentLast = rentSim.rows[rentSim.rows.length - 1] ?? null;
+          const rentFamilyWealth = (rentLast?.foundationWealth ?? 0) + (rentLast?.personAssetPosition ?? 0);
+          return (
+            <section className={styles.panel}>
+              <h2>Mietmodell-Vergleich (Wachstum, Indexmiete &amp; Staffelmiete)</h2>
+              <p className={styles.hint}>
+                Vergleicht die Mietentwicklung über feste Wachstumsrate, an die Inflation gekoppelte
+                Indexmiete oder eine Staffelmiete ab einem Stichtagsjahr.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="rentModelOption" className={styles.fieldLabel}>
+                    Mietmodell
+                  </label>
+                  <select
+                    id="rentModelOption"
+                    value={rentModelOption}
+                    onChange={(event) => setRentModelOption(event.target.value)}
+                    className={styles.fieldInput}
+                  >
+                    <option value="growth">Wachstumsrate</option>
+                    <option value="index">Indexmiete (Inflationsrate)</option>
+                    <option value="stepped">Staffelmiete</option>
+                  </select>
+                </div>
+                {rentModelOption === "growth" && (
+                  <div className={styles.fieldGroup}>
+                    <label htmlFor="rentGrowthPct" className={styles.fieldLabel}>
+                      Mietsteigerung p.a. (%)
+                    </label>
+                    <input
+                      id="rentGrowthPct"
+                      type="number"
+                      min="0"
+                      max="15"
+                      step="0.1"
+                      value={rentGrowthPct}
+                      onChange={(event) => setRentGrowthPct(event.target.value)}
+                      className={styles.fieldInput}
+                    />
+                  </div>
+                )}
+                {rentModelOption === "stepped" && (
+                  <>
+                    <div className={styles.fieldGroup}>
+                      <label htmlFor="rentStepYear" className={styles.fieldLabel}>
+                        Staffel ab Jahr
+                      </label>
+                      <input
+                        id="rentStepYear"
+                        type="number"
+                        min="1"
+                        max="50"
+                        step="1"
+                        value={rentStepYear}
+                        onChange={(event) => setRentStepYear(event.target.value)}
+                        className={styles.fieldInput}
+                      />
+                    </div>
+                    <div className={styles.fieldGroup}>
+                      <label htmlFor="rentStepMonthly" className={styles.fieldLabel}>
+                        Neue Monatsmiete (€)
+                      </label>
+                      <input
+                        id="rentStepMonthly"
+                        type="number"
+                        min="0"
+                        step="50"
+                        value={rentStepMonthly}
+                        onChange={(event) => setRentStepMonthly(event.target.value)}
+                        className={styles.fieldInput}
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>
+                    Jahresmiete (Jahr {Math.min(10, result.input.projectionYears)})
+                  </h3>
+                  <div className={styles.value}>{formatCurrency(rentYear10)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>
+                    Familienvermögen (Jahr {result.input.projectionYears})
+                  </h3>
+                  <div className={styles.value}>{formatCurrency(rentFamilyWealth)}</div>
+                </article>
+              </div>
+            </section>
+          );
+        })()}
+
+        {(() => {
+          const donorAge = Math.max(0, Math.min(100, parseNumber(usufructDonorAge) ?? 60));
+          const annualYield = Math.max(0, parseNumber(usufructAnnualYield) ?? 0);
+          const usufructCalc = calculateUsufructValue({
+            donorAge,
+            annualYield,
+            giftValue: result.input.initialCapital,
+          });
+          const usufructSim = calculateProjection({
+            ...result.input,
+            usufruct: { enabled: true, donorAge, annualYield },
+          });
+          const giftTaxSaving = Math.max(0, (result.giftTax ?? 0) - (usufructSim.giftTax ?? 0));
+          return (
+            <section className={styles.panel}>
+              <h2>Schenkung mit Vorbehaltsnießbrauch (§ 14 BewG)</h2>
+              <p className={styles.hint}>
+                Der kapitalisierte Nießbrauchswert (Lebensalter × Jahresertrag, begrenzt nach § 16 BewG)
+                mindert die Schenkungsteuer-Bemessungsgrundlage; der Ertrag fließt bis zum Laufzeitende an
+                den Schenker.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="usufructDonorAge" className={styles.fieldLabel}>
+                    Alter des Schenkers (Jahre)
+                  </label>
+                  <input
+                    id="usufructDonorAge"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={usufructDonorAge}
+                    onChange={(event) => setUsufructDonorAge(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="usufructAnnualYield" className={styles.fieldLabel}>
+                    Jährlicher Nießbrauchsertrag (€)
+                  </label>
+                  <input
+                    id="usufructAnnualYield"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    value={usufructAnnualYield}
+                    onChange={(event) => setUsufructAnnualYield(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Vervielfältiger (§ 14 BewG)</h3>
+                  <div className={styles.value}>{usufructCalc.multiplier.toFixed(2)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Kapitalisierter Nießbrauch</h3>
+                  <div className={styles.value}>{formatCurrency(usufructCalc.capitalizedValue)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Schenkungsteuer-Ersparnis</h3>
+                  <div className={styles.value}>{formatCurrency(giftTaxSaving)}</div>
+                </article>
+              </div>
+            </section>
+          );
+        })()}
+
+        {(() => {
+          const costDetails = calculateCostDetailsBreakdown({
+            notary: Math.max(0, parseNumber(costNotary) ?? 0),
+            supervisoryAuthority: Math.max(0, parseNumber(costSupervisory) ?? 0),
+            taxAdviser: Math.max(0, parseNumber(costTaxAdviser) ?? 0),
+            annualAccounts: Math.max(0, parseNumber(costAnnualAccounts) ?? 0),
+            bankFees: Math.max(0, parseNumber(costBankFees) ?? 0),
+            costInflationRate: Math.max(0, parseNumber(costInflationPct) ?? 0) / 100,
+            years: result.input.projectionYears,
+          });
+          return (
+            <section className={styles.panel}>
+              <h2>Gründungs- und Verwaltungskosten im Detail</h2>
+              <p className={styles.hint}>
+                Schlüsselt einmalige Gründungskosten (Notar, Stiftungsaufsicht) und laufende
+                Verwaltungskosten (Steuerberater, Jahresabschluss, Bankgebühren) inkl. Kosteninflation auf.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="costNotary" className={styles.fieldLabel}>
+                    Notar (€, einmalig)
+                  </label>
+                  <input
+                    id="costNotary"
+                    type="number"
+                    min="0"
+                    step="100"
+                    value={costNotary}
+                    onChange={(event) => setCostNotary(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="costSupervisory" className={styles.fieldLabel}>
+                    Stiftungsaufsicht (€, einmalig)
+                  </label>
+                  <input
+                    id="costSupervisory"
+                    type="number"
+                    min="0"
+                    step="100"
+                    value={costSupervisory}
+                    onChange={(event) => setCostSupervisory(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="costTaxAdviser" className={styles.fieldLabel}>
+                    Steuerberater (€ p.a.)
+                  </label>
+                  <input
+                    id="costTaxAdviser"
+                    type="number"
+                    min="0"
+                    step="100"
+                    value={costTaxAdviser}
+                    onChange={(event) => setCostTaxAdviser(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="costAnnualAccounts" className={styles.fieldLabel}>
+                    Jahresabschluss (€ p.a.)
+                  </label>
+                  <input
+                    id="costAnnualAccounts"
+                    type="number"
+                    min="0"
+                    step="100"
+                    value={costAnnualAccounts}
+                    onChange={(event) => setCostAnnualAccounts(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="costBankFees" className={styles.fieldLabel}>
+                    Bankgebühren (€ p.a.)
+                  </label>
+                  <input
+                    id="costBankFees"
+                    type="number"
+                    min="0"
+                    step="50"
+                    value={costBankFees}
+                    onChange={(event) => setCostBankFees(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="costInflationPct" className={styles.fieldLabel}>
+                    Kosteninflation p.a. (%)
+                  </label>
+                  <input
+                    id="costInflationPct"
+                    type="number"
+                    min="0"
+                    max="15"
+                    step="0.1"
+                    value={costInflationPct}
+                    onChange={(event) => setCostInflationPct(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Summe Gründungskosten</h3>
+                  <div className={styles.value}>{formatCurrency(costDetails.setupTotal)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Summe Verwaltungskosten p.a.</h3>
+                  <div className={styles.value}>{formatCurrency(costDetails.annualBaseTotal)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>
+                    Gesamtkosten ({result.input.projectionYears} J., inkl. Inflation)
+                  </h3>
+                  <div className={styles.value}>{formatCurrency(costDetails.grandTotal)}</div>
+                </article>
+              </div>
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Kostenposition</th>
+                      <th>Betrag</th>
+                      <th>Anteil an Gruppe</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {costDetails.items.map((item) => (
+                      <tr key={item.key}>
+                        <td>{item.label}</td>
+                        <td>{formatCurrency(item.amount)}</td>
+                        <td>{formatPercent(item.shareOfGroup * 100)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          );
+        })()}
+
+        {(() => {
+          const reserveAnalysis = calculateCashReserveAnalysis(result.input, {
+            cashReserveMonths: Math.max(0, parseNumber(cashReserveMonths) ?? 0),
+            cashReserveInterestRate: Math.max(0, parseNumber(cashReserveRatePct) ?? 0) / 100,
+          });
+          return (
+            <section className={styles.panel}>
+              <h2>Liquiditätsreserve &amp; Opportunitätskosten (Cash-Puffer)</h2>
+              <p className={styles.hint}>
+                Zeigt die erforderliche Liquiditätsreserve (in Monatskosten), deren versteuerte Verzinsung
+                sowie die Opportunitätskosten gegenüber einer ETF-Anlage.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="cashReserveMonths" className={styles.fieldLabel}>
+                    Cash-Reserve (Monate laufender Kosten)
+                  </label>
+                  <input
+                    id="cashReserveMonths"
+                    type="number"
+                    min="0"
+                    max="36"
+                    step="1"
+                    value={cashReserveMonths}
+                    onChange={(event) => setCashReserveMonths(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="cashReserveRatePct" className={styles.fieldLabel}>
+                    Zinssatz Liquiditätsreserve (%)
+                  </label>
+                  <input
+                    id="cashReserveRatePct"
+                    type="number"
+                    min="0"
+                    max="10"
+                    step="0.1"
+                    value={cashReserveRatePct}
+                    onChange={(event) => setCashReserveRatePct(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Liquiditätsreserve</h3>
+                  <div className={styles.value}>{formatCurrency(reserveAnalysis.reserveAmount)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Netto-Zins p.a. (nach KSt/SolZ)</h3>
+                  <div className={styles.value}>{formatCurrency(reserveAnalysis.annualNetInterest)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Entgangener ETF-Ertrag</h3>
+                  <div className={styles.value}>{formatCurrency(reserveAnalysis.lostReturnVsEtf)}</div>
+                </article>
               </div>
             </section>
           );

@@ -31,41 +31,7 @@ No open entry.
 
 ## Priority 3
 
-### Rent indexation
-
-- **Rank:** Feature model. Total 24/40 (use 6, tax 3, harmony 8, safety 7). Effort S. Estimate.
-- **Area:** real-estate, scenarios.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The app increases the rent with one growth rate. An index rent follows the consumer price index. A stepped rent increases on fixed dates. The user cannot model these contracts.
-- **Goal:** Add a rent model option: growth rate, index rent linked to the inflation input, or stepped rent with steps by year.
-- **Acceptance test:** A unit test checks the rent for each model. The growth rate model gives the same result as before.
-
-### Gift with reserved usufruct
-
-- **Rank:** Feature model. Total 24/40 (use 6, tax 8, harmony 5, safety 5). Effort L. Estimate.
-- **Area:** tax, real-estate.
-- **Code:** `app/lib/tax.js`, `app/lib/constants.js`, `app/lib/projection.js`, `app/page.js`.
-- **Problem:** A donor can keep the usufruct of a gifted asset. The capitalized usufruct decreases the gift value (§ 14 BewG). The app uses the full value.
-- **Goal:** Add a usufruct option with the age of the donor and the yearly yield. Calculate the capitalized value with the official multiplier table. Subtract it from the gift value. Give the yield to the donor until the end of the usufruct.
-- **Acceptance test:** A unit test checks the capitalized value for a known age and yield. The gift tax is lower than without usufruct.
-
-### Formation and administration cost details
-
-- **Rank:** Feature model. Total 23/40 (use 6, tax 3, harmony 7, safety 7). Effort S. Estimate.
-- **Area:** cost, ui.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The app uses one value for the administration costs. The real costs have several items: notary, supervisory authority, tax adviser, annual accounts, and bank fees. The user cannot see which item causes the largest cost.
-- **Goal:** Add one input for each cost item with an inflation rate. Show the sum and the share of each item. Use the sum in the calculation.
-- **Acceptance test:** A unit test checks that the sum of the items is equal to the cost in the calculation. Old scenarios with one value give the same result.
-
-### Cash reserve yield
-
-- **Rank:** Feature model. Total 23/40 (use 6, tax 3, harmony 7, safety 7). Effort M. Estimate.
-- **Area:** cost, scenarios.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The foundation needs a cash reserve for costs and repairs. The app does not model the reserve and its interest. The user cannot see the cost of too much idle cash.
-- **Goal:** Add a cash reserve as a number of months of costs and an interest rate. Calculate the tax on the interest. Show the lost return against the ETF return.
-- **Acceptance test:** A unit test checks the reserve amount and the taxed interest. A reserve of 0 months gives the same result as before.
+No open entry.
 
 ## Priority 4
 

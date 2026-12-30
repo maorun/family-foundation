@@ -467,3 +467,20 @@ export const FOUNDATION_PRESETS = [
     },
   },
 ];
+
+export const DEGRESSIVE_AFA_RATE = 0.05;
+
+export const DEPRECIATION_METHOD_OPTIONS = [
+  { id: "linear", label: "Linear (§ 7 Abs. 4 EStG)" },
+  { id: "degressive", label: "Degressiv 5 % (§ 7 Abs. 5a EStG, inkl. Wechsel zu linear)" },
+];
+
+export const ETF_TYPE_OPTIONS = [
+  { id: "accumulating", label: "Thesaurierend (Vorabpauschale)" },
+  { id: "distributing", label: "Ausschüttend (jährliche Ausschüttung & Wiederanlage)" },
+];
+
+export const SONDER_AFA_7B_RATE = 0.05;
+export const SONDER_AFA_7B_YEARS = 4;
+export const SONDER_AFA_7B_COST_LIMIT_PER_SQM = 5200;
+export const SONDER_AFA_7B_BASE_LIMIT_PER_SQM = 4000;

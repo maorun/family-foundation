@@ -185,6 +185,72 @@ export function validateMaintenanceEvents(events) {
   return { invalidIndices, parsedEvents: parsed };
 }
 
+export function validateAdditionalEndowments(endowments) {
+  if (!Array.isArray(endowments) || endowments.length === 0) {
+    return { invalidIndices: [], parsedEndowments: [] };
+  }
+
+  const invalidIndices = [];
+  const parsed = [];
+
+  for (let i = 0; i < endowments.length; i++) {
+    const item = endowments[i];
+    const year = parseNumber(String(item?.year ?? ""));
+    const amount = parseNumber(String(item?.amount ?? ""));
+    const donorNum = Number(item?.donor ?? 1);
+
+    let valid = true;
+    if (year === null || !Number.isInteger(year) || year < 1 || year > 50) valid = false;
+    if (amount === null || amount < 0.01) valid = false;
+    if (donorNum !== 1 && donorNum !== 2) valid = false;
+
+    if (!valid) {
+      invalidIndices.push(i);
+    } else {
+      parsed.push({ year, amount, donor: donorNum === 2 ? 2 : 1 });
+    }
+  }
+
+  return { invalidIndices, parsedEndowments: parsed };
+}
+
+export function validateDestinatarProfiles(profiles) {
+  if (!Array.isArray(profiles) || profiles.length === 0) {
+    return { invalidIndices: [], parsedProfiles: [] };
+  }
+
+  const invalidIndices = [];
+  const parsed = [];
+
+  for (let i = 0; i < profiles.length; i++) {
+    const item = profiles[i];
+    const allowance = parseNumber(String(item?.allowance ?? "1000"));
+    const ratio = parseNumber(String(item?.ratio ?? "1"));
+    const rawPersonalRate = String(item?.personalTaxRate ?? "").trim();
+    const parsedPersonalRate = rawPersonalRate === "" ? null : parseNumber(rawPersonalRate);
+
+    let valid = true;
+    if (allowance === null || allowance < 0) valid = false;
+    if (ratio === null || ratio < 0) valid = false;
+    if (rawPersonalRate !== "" && (parsedPersonalRate === null || parsedPersonalRate < 0 || parsedPersonalRate > 100)) {
+      valid = false;
+    }
+
+    if (!valid) {
+      invalidIndices.push(i);
+    } else {
+      parsed.push({
+        name: typeof item?.name === "string" && item.name.trim() ? item.name.trim() : `Destinatär ${i + 1}`,
+        allowance,
+        ratio,
+        personalTaxRate: parsedPersonalRate !== null ? parsedPersonalRate / 100 : null,
+      });
+    }
+  }
+
+  return { invalidIndices, parsedProfiles: parsed };
+}
+
 export function createProjectionInput(
   validatedInput,
   relationship,
@@ -200,6 +266,14 @@ export function createProjectionInput(
   donorCount = 1,
   erbersatzInstallment = true,
   loanInterestSteps = [],
+  depreciationMethod = "linear",
+  additionalEndowments = [],
+  etfDistributionYield = 0,
+  destinatarProfiles = [],
+  destinatarUseGuenstigerpruefung = false,
+  destinatarPersonalTaxRate = null,
+  directSharePortfolio = null,
+  sonderAfa7b = null,
 ) {
   return {
     ...validatedInput,
@@ -217,6 +291,14 @@ export function createProjectionInput(
     bulletLoanReinvest,
     founderPaysSetupCost,
     loanInterestSteps,
+    depreciationMethod,
+    additionalEndowments,
+    etfDistributionYield,
+    destinatarProfiles,
+    destinatarUseGuenstigerpruefung,
+    destinatarPersonalTaxRate,
+    directSharePortfolio,
+    sonderAfa7b,
   };
 }
 

@@ -2,6 +2,7 @@ import {
   DEFAULT_FORM_VALUES,
   DEFAULT_PERSONAL_TAX_STEPS,
   DEFAULT_RELATIONSHIP_ID,
+  DEGRESSIVE_AFA_RATE,
   ERBERSATZ_CHILDREN,
   ERBERSATZ_CHILD_ALLOWANCE,
   ERBERSATZ_CYCLE_YEARS,
@@ -9,6 +10,11 @@ import {
   ERBERSATZ_TAX_CLASS,
   ETF_VORABPAUSCHALE_BASIS_FACTOR,
   KST_COMBINED_RATE,
+  SOLZ_ON_KST,
+  SONDER_AFA_7B_BASE_LIMIT_PER_SQM,
+  SONDER_AFA_7B_COST_LIMIT_PER_SQM,
+  SONDER_AFA_7B_RATE,
+  SONDER_AFA_7B_YEARS,
   getEffectiveFormValues,
 } from "./constants";
 import {
@@ -18,7 +24,10 @@ import {
   computePartialEtfSaleWithLoss,
 } from "./etf";
 import {
+  calculateDirectShareTaxes,
+  calculateEffectiveDestinatarTaxRate,
   calculateGiftTaxByBrackets,
+  calculateGiftTaxWith10YearAggregation,
   computePropertyExitComparison,
   getLoanInterestRateForYear,
   getPersonalTaxRateForYear,
@@ -36,6 +45,158 @@ export * from "./tax";
 export * from "./validation";
 export * from "./etf";
 
+export function calculateYearlyDepreciation({
+  method = "linear",
+  remainingValue,
+  initialBase,
+  linearRate,
+  ownershipYear,
+  switchedToLinear = false,
+  fixedLinearAmount = 0,
+}) {
+  if (remainingValue <= 0 || linearRate <= 0) {
+    return { amount: 0, switchedToLinear, fixedLinearAmount };
+  }
+  if (method !== "degressive") {
+    return {
+      amount: Math.min(remainingValue, initialBase * linearRate),
+      switchedToLinear: false,
+      fixedLinearAmount: 0,
+    };
+  }
+  if (switchedToLinear) {
+    return {
+      amount: Math.min(remainingValue, fixedLinearAmount),
+      switchedToLinear: true,
+      fixedLinearAmount,
+    };
+  }
+  const degressiveAmount = remainingValue * DEGRESSIVE_AFA_RATE;
+  const totalUsefulYears = 1 / linearRate;
+  const remainingUsefulYears = Math.max(1, totalUsefulYears - (ownershipYear - 1));
+  const linearOnRemaining = remainingValue / remainingUsefulYears;
+  if (linearOnRemaining > degressiveAmount) {
+    return {
+      amount: Math.min(remainingValue, linearOnRemaining),
+      switchedToLinear: true,
+      fixedLinearAmount: linearOnRemaining,
+    };
+  }
+  return {
+    amount: Math.min(remainingValue, degressiveAmount),
+    switchedToLinear: false,
+    fixedLinearAmount: 0,
+  };
+}
+
+/**
+ * Computes § 7b EStG Sonder-AfA (5 % p.a. for 4 years) for new rental housing
+ * if construction cost per sqm does not exceed 5,200 €/m², capped at 4,000 €/m² base.
+ */
+export function calculateSonderAfa7b({
+  enabled = false,
+  livingAreaSqm = 0,
+  buildingValue = 0,
+  ownershipYear = 0,
+  remainingValue = 0,
+}) {
+  if (
+    !enabled ||
+    ownershipYear < 1 ||
+    ownershipYear > SONDER_AFA_7B_YEARS ||
+    remainingValue <= 0 ||
+    livingAreaSqm <= 0 ||
+    buildingValue <= 0
+  ) {
+    return 0;
+  }
+  const costPerSqm = buildingValue / livingAreaSqm;
+  if (costPerSqm > SONDER_AFA_7B_COST_LIMIT_PER_SQM) {
+    return 0;
+  }
+  const assessmentBase = Math.min(buildingValue, livingAreaSqm * SONDER_AFA_7B_BASE_LIMIT_PER_SQM);
+  return Math.min(remainingValue, assessmentBase * SONDER_AFA_7B_RATE);
+}
+
+/**
+ * Splits a gross distribution across beneficiaries by filling each beneficiary's
+ * unused saver allowance first, then splitting the remainder by ratio.
+ *
+ * @param {{
+ *   totalGross: number,
+ *   beneficiaries: Array<{ name?: string, allowance: number, ratio: number, personalTaxRate?: number | null }>,
+ *   taxRate: number,
+ *   useGuenstigerpruefung?: boolean,
+ * }} params
+ */
+export function calculateOptimalDistributionSplit({
+  totalGross,
+  beneficiaries,
+  taxRate,
+  useGuenstigerpruefung = false,
+}) {
+  const safeTotal = Math.max(0, totalGross);
+  if (!Array.isArray(beneficiaries) || beneficiaries.length === 0 || safeTotal <= 0) {
+    return {
+      allocations: [],
+      totalTax: 0,
+      equalSplitTax: 0,
+      taxSaving: 0,
+    };
+  }
+
+  let remaining = safeTotal;
+  const baseAllocations = beneficiaries.map((b) => {
+    const fill = Math.min(remaining, Math.max(0, b.allowance ?? 0));
+    remaining -= fill;
+    return fill;
+  });
+
+  const totalRatio = beneficiaries.reduce((sum, b) => sum + Math.max(0, b.ratio ?? 0), 0);
+  const allocations = beneficiaries.map((b, idx) => {
+    const share =
+      totalRatio > 0 ? Math.max(0, b.ratio ?? 0) / totalRatio : 1 / beneficiaries.length;
+    const gross = baseAllocations[idx] + remaining * share;
+    const allowance = Math.max(0, b.allowance ?? 0);
+    const taxable = Math.max(0, gross - allowance);
+    const effectiveRate = calculateEffectiveDestinatarTaxRate({
+      flatTaxRate: taxRate,
+      personalTaxRate: b.personalTaxRate ?? null,
+      useGuenstigerpruefung,
+    });
+    const tax = taxable * effectiveRate;
+    return {
+      name: b.name || `Destinatär ${idx + 1}`,
+      allowance,
+      ratio: Math.max(0, b.ratio ?? 0),
+      effectiveRate,
+      gross,
+      taxable,
+      tax,
+      net: gross - tax,
+    };
+  });
+
+  const equalGross = safeTotal / beneficiaries.length;
+  const equalSplitTax = beneficiaries.reduce((sum, b) => {
+    const taxable = Math.max(0, equalGross - Math.max(0, b.allowance ?? 0));
+    const effectiveRate = calculateEffectiveDestinatarTaxRate({
+      flatTaxRate: taxRate,
+      personalTaxRate: b.personalTaxRate ?? null,
+      useGuenstigerpruefung,
+    });
+    return sum + taxable * effectiveRate;
+  }, 0);
+
+  const totalTax = allocations.reduce((sum, a) => sum + a.tax, 0);
+  return {
+    allocations,
+    totalTax,
+    equalSplitTax,
+    taxSaving: Math.max(0, equalSplitTax - totalTax),
+  };
+}
+
 export function calculateProjection(input) {
   const propertyValue = input.buildingValue + input.landValue;
   const annualRent = input.monthlyRent * 12;
@@ -52,7 +213,48 @@ export function calculateProjection(input) {
   const taxableGiftBase = perDonorTaxableBase * donorCount;
   const giftTax =
     calculateGiftTaxByBrackets(perDonorTaxableBase, input.giftTaxClass) * donorCount;
+  const additionalEndowments = input.additionalEndowments ?? [];
+  const donor1Gifts = [
+    { year: 0, amount: perDonorCapital, _isInitial: true },
+    ...additionalEndowments
+      .filter((e) => e.donor !== 2)
+      .map((e) => ({ year: e.year, amount: e.amount, _isInitial: false })),
+  ];
+  const donor2Gifts = [
+    { year: 0, amount: donorCount === 2 ? perDonorCapital : 0, _isInitial: true },
+    ...additionalEndowments
+      .filter((e) => e.donor === 2)
+      .map((e) => ({ year: e.year, amount: e.amount, _isInitial: false })),
+  ];
+  const donor1Aggregated = calculateGiftTaxWith10YearAggregation({
+    gifts: donor1Gifts,
+    allowance: perDonorAllowance,
+    taxClass: input.giftTaxClass,
+  });
+  const donor2Aggregated = calculateGiftTaxWith10YearAggregation({
+    gifts: donor2Gifts,
+    allowance: perDonorAllowance,
+    taxClass: input.giftTaxClass,
+  });
+  // Map year -> list of { amount, taxPaid } for year >= 1 (skipping the initial year-0 entry at index 0)
+  const additionalEndowmentsByYear = new Map();
+  for (const list of [donor1Aggregated.slice(1), donor2Aggregated.slice(1)]) {
+    for (const item of list) {
+      const arr = additionalEndowmentsByYear.get(item.year) ?? [];
+      arr.push({ amount: item.amount, taxPaid: item.taxPaid });
+      additionalEndowmentsByYear.set(item.year, arr);
+    }
+  }
   const realEstateTax = propertyValue * input.realEstateTaxRate;
+  const acquisitionMaintenanceLimit = 0.15 * input.buildingValue;
+  const acquisitionMaintenanceFirst3YearsTotal = (input.maintenanceEvents ?? [])
+    .filter((e) => e.year >= 1 && e.year <= 3)
+    .reduce((sum, e) => sum + e.amount, 0);
+  const acquisitionMaintenanceExceeded =
+    input.buildingValue > 0 && acquisitionMaintenanceFirst3YearsTotal > acquisitionMaintenanceLimit;
+  const acquisitionMaintenanceExcessAmount = acquisitionMaintenanceExceeded
+    ? acquisitionMaintenanceFirst3YearsTotal - acquisitionMaintenanceLimit
+    : 0;
 
   // Grunderwerbsteuer aufgeteilt auf Gebäude und Grundstück (proportional zum Kaufpreis)
   const buildingRatio = propertyValue > 0 ? input.buildingValue / propertyValue : 0;
@@ -80,6 +282,15 @@ export function calculateProjection(input) {
 
   // In deferred mode: start with equity only (no loan taken, no property bought yet)
   let foundationCash = deferredPurchase ? input.initialCapital - giftTax - foundationEffectiveSetupCost : initialCash;
+  const directShareConfig = input.directSharePortfolio;
+  const directShareEnabled = Boolean(
+    directShareConfig?.enabled && (directShareConfig?.initialAmount ?? 0) > 0,
+  );
+  let foundationDirectShareBalance = directShareEnabled
+    ? Math.min(Math.max(0, directShareConfig.initialAmount), Math.max(0, foundationCash))
+    : 0;
+  let foundationDirectShareBasis = foundationDirectShareBalance;
+  foundationCash -= foundationDirectShareBalance;
   let foundationEtfBalance = 0;
   let foundationEtfContributions = 0;
   let foundationEtfTaxedGains = 0;
@@ -87,6 +298,8 @@ export function calculateProjection(input) {
   let remainingDepreciableBuildingValue = deferredPurchase ? 0 : depreciableBuildingBase;
   // Tracks the total depreciable base including AfA-qualifying maintenance additions
   let effectiveDepreciableBase = deferredPurchase ? 0 : depreciableBuildingBase;
+  let foundationAfaSwitched = false;
+  let foundationAfaFixedLinear = 0;
   // When the founder pays setup costs, their initial cash is reduced by that amount.
   // A negative starting balance represents money the founder spent at founding time and
   // is gradually recovered through interest payments received from the foundation.
@@ -120,6 +333,8 @@ export function calculateProjection(input) {
   let privateRemainingDepreciableBuilding = privateDepreciableBuildingBase;
   // Tracks the total depreciable base for the private comparison including AfA-qualifying maintenance
   let privateEffectiveDepreciableBase = privateDepreciableBuildingBase;
+  let privateAfaSwitched = false;
+  let privateAfaFixedLinear = 0;
 
   // Vergleichsszenario: Gleiches Vermögen komplett in ETF (keine Immobilie)
   // Startet mit demselben Stiftungskapital, kein Darlehen, keine Immobilie, nur ETF
@@ -162,8 +377,8 @@ export function calculateProjection(input) {
       foundationEtfDeficitSaleNet: 0,
       taxableResult: -giftTax - foundationEffectiveSetupCost,
       foundationWealth: deferredPurchase
-        ? foundationCash
-        : foundationCash + propertyValue - remainingLoan,
+        ? foundationCash + foundationDirectShareBalance
+        : foundationCash + foundationDirectShareBalance + propertyValue - remainingLoan,
       remainingLoan,
       personNetCashFlow: 0,
       personAssetPosition: deferredPurchase ? personCash : remainingLoan + personCash,
@@ -175,8 +390,12 @@ export function calculateProjection(input) {
       personalTaxRate: getPersonalTaxRateForYear(input.personalTaxSteps, 1),
       // Bilanz Jahr 0
       buildingBookValue: buildingBookValue0,
-      totalAssets: deferredPurchase ? foundationCash : foundationCash + buildingBookValue0,
-      equity: deferredPurchase ? foundationCash : foundationCash + buildingBookValue0 - remainingLoan,
+      totalAssets: deferredPurchase
+        ? foundationCash + foundationDirectShareBalance
+        : foundationCash + foundationDirectShareBalance + buildingBookValue0,
+      equity: deferredPurchase
+        ? foundationCash + foundationDirectShareBalance
+        : foundationCash + foundationDirectShareBalance + buildingBookValue0 - remainingLoan,
       // Erbersatzsteuer
       erbsTriggeredAmount: 0,
       erbsInstallmentShare: 0,
@@ -236,6 +455,19 @@ export function calculateProjection(input) {
       distributionEtfSaleGross: 0,
       distributionEtfSaleTax: 0,
       distributionEtfSaleNet: 0,
+      compareIncomeTax: 0,
+      additionalEndowmentGross: 0,
+      additionalEndowmentGiftTax: 0,
+      additionalEndowmentNet: 0,
+      foundationEtfDistributionTax: 0,
+      personEtfDistributionTax: 0,
+      compareEtfDistributionTax: 0,
+      etfOnlyEtfDistributionTax: 0,
+      selfUseEtfDistributionTax: 0,
+      foundationDirectShareBalance,
+      foundationDirectShareLiquidationValue: foundationDirectShareBalance,
+      directShareDividendKst: 0,
+      directShareDividendGewSt: 0,
     },
   ];
 
@@ -246,6 +478,18 @@ export function calculateProjection(input) {
     const inflationFactor = Math.pow(1 + input.inflationRate, year - 1);
     const yearlyRent = annualRent * inflationFactor;
     const yearlyAdminCost = input.annualAdminCost * inflationFactor;
+
+    let additionalEndowmentGross = 0;
+    let additionalEndowmentGiftTax = 0;
+    let additionalEndowmentNet = 0;
+    for (const endowment of additionalEndowmentsByYear.get(year) ?? []) {
+      const endowmentTax = endowment.taxPaid;
+      const netAmount = endowment.amount - endowmentTax;
+      additionalEndowmentGross += endowment.amount;
+      additionalEndowmentGiftTax += endowmentTax;
+      additionalEndowmentNet += netAmount;
+      foundationCash += netAmount;
+    }
 
     // Deferred-purchase check: buy property if ETF + loan now covers the full acquisition cost
     let propertyBoughtThisYear = false;
@@ -310,6 +554,7 @@ export function calculateProjection(input) {
     let maintenanceCashOut = 0;
     let maintenanceFullDeduction = 0;
     let maintenanceSpreadDeduction = 0;
+    let maintenanceAfaAddition = 0;
     let maintenanceEtfSaleGross = 0;
     let maintenanceEtfSaleTax = 0;
     let maintenanceEtfSaleNet = 0;
@@ -329,7 +574,12 @@ export function calculateProjection(input) {
       );
       for (const evt of yearMaintenanceEvents) {
         maintenanceCashOut += evt.amount;
-        if (evt.type === "full") {
+        const isAfaAddition = acquisitionMaintenanceExceeded && evt.year >= 1 && evt.year <= 3;
+        if (isAfaAddition) {
+          maintenanceAfaAddition += evt.amount;
+          effectiveDepreciableBase += evt.amount;
+          remainingDepreciableBuildingValue += evt.amount;
+        } else if (evt.type === "full") {
           maintenanceFullDeduction += evt.amount;
         }
         // "spread" events are handled below via the spread-deduction accumulator
@@ -337,7 +587,8 @@ export function calculateProjection(input) {
 
       // Accumulate spread deductions from all spread maintenance events active in this year
       for (const evt of (input.maintenanceEvents ?? [])) {
-        if (evt.type === "spread" && year >= evt.year && year < evt.year + evt.spreadYears) {
+        const isAfaAddition = acquisitionMaintenanceExceeded && evt.year >= 1 && evt.year <= 3;
+        if (!isAfaAddition && evt.type === "spread" && year >= evt.year && year < evt.year + evt.spreadYears) {
           maintenanceSpreadDeduction += evt.amount / evt.spreadYears;
         }
       }
@@ -371,10 +622,25 @@ export function calculateProjection(input) {
         year,
       );
       annualInterest = remainingLoan * yearLoanInterestRate;
-      annualDepreciation = Math.min(
-        remainingDepreciableBuildingValue,
-        effectiveDepreciableBase * input.depreciationRate,
-      );
+      const foundationDep = calculateYearlyDepreciation({
+        method: input.depreciationMethod ?? "linear",
+        remainingValue: remainingDepreciableBuildingValue,
+        initialBase: effectiveDepreciableBase,
+        linearRate: input.depreciationRate,
+        ownershipYear: year - (purchaseYear ?? 0),
+        switchedToLinear: foundationAfaSwitched,
+        fixedLinearAmount: foundationAfaFixedLinear,
+      });
+      const foundationSonderAfa = calculateSonderAfa7b({
+        enabled: Boolean(input.sonderAfa7b?.enabled),
+        livingAreaSqm: input.sonderAfa7b?.livingAreaSqm ?? 0,
+        buildingValue: input.buildingValue,
+        ownershipYear: year - (purchaseYear ?? 0),
+        remainingValue: Math.max(0, remainingDepreciableBuildingValue - foundationDep.amount),
+      });
+      annualDepreciation = foundationDep.amount + foundationSonderAfa;
+      foundationAfaSwitched = foundationDep.switchedToLinear;
+      foundationAfaFixedLinear = foundationDep.fixedLinearAmount;
       taxableResult =
         yearlyRent -
         yearlyAdminCost -
@@ -479,13 +745,19 @@ export function calculateProjection(input) {
     let privateMaintCashOut = 0;
     let privateMaintFullDeduction = 0;
     let privateMaintSpreadDeduction = 0;
+    let privateMaintAfaAddition = 0;
     let privateMaintEtfSaleGross = 0;
     let privateMaintEtfSaleTax = 0;
     let privateMaintEtfSaleNet = 0;
 
     for (const evt of (input.maintenanceEvents ?? []).filter((e) => e.year === year)) {
       privateMaintCashOut += evt.amount;
-      if (evt.type === "full") {
+      const isAfaAddition = acquisitionMaintenanceExceeded && evt.year >= 1 && evt.year <= 3;
+      if (isAfaAddition) {
+        privateMaintAfaAddition += evt.amount;
+        privateEffectiveDepreciableBase += evt.amount;
+        privateRemainingDepreciableBuilding += evt.amount;
+      } else if (evt.type === "full") {
         privateMaintFullDeduction += evt.amount;
       }
       // "spread" events are handled below
@@ -493,7 +765,8 @@ export function calculateProjection(input) {
 
     // Accumulate spread deductions from all spread maintenance events active in this year
     for (const evt of (input.maintenanceEvents ?? [])) {
-      if (evt.type === "spread" && year >= evt.year && year < evt.year + evt.spreadYears) {
+      const isAfaAddition = acquisitionMaintenanceExceeded && evt.year >= 1 && evt.year <= 3;
+      if (!isAfaAddition && evt.type === "spread" && year >= evt.year && year < evt.year + evt.spreadYears) {
         privateMaintSpreadDeduction += evt.amount / evt.spreadYears;
       }
     }
@@ -521,10 +794,25 @@ export function calculateProjection(input) {
     privateCash -= privateMaintCashOut;
 
     // Vergleichsszenario: Privatvermietung – kein Darlehen, keine Verwaltungskosten, Steuern auf Miete
-    const privateDepreciation = Math.min(
-      privateRemainingDepreciableBuilding,
-      privateEffectiveDepreciableBase * input.depreciationRate,
-    );
+    const privateDep = calculateYearlyDepreciation({
+      method: input.depreciationMethod ?? "linear",
+      remainingValue: privateRemainingDepreciableBuilding,
+      initialBase: privateEffectiveDepreciableBase,
+      linearRate: input.depreciationRate,
+      ownershipYear: year,
+      switchedToLinear: privateAfaSwitched,
+      fixedLinearAmount: privateAfaFixedLinear,
+    });
+    const privateSonderAfa = calculateSonderAfa7b({
+      enabled: Boolean(input.sonderAfa7b?.enabled),
+      livingAreaSqm: input.sonderAfa7b?.livingAreaSqm ?? 0,
+      buildingValue: input.buildingValue,
+      ownershipYear: year,
+      remainingValue: Math.max(0, privateRemainingDepreciableBuilding - privateDep.amount),
+    });
+    const privateDepreciation = privateDep.amount + privateSonderAfa;
+    privateAfaSwitched = privateDep.switchedToLinear;
+    privateAfaFixedLinear = privateDep.fixedLinearAmount;
     const privateTaxableRentalIncome = yearlyRent - privateDepreciation - privateMaintFullDeduction - privateMaintSpreadDeduction;
     const privateIncomeTax = privateTaxableRentalIncome * yearPersonalTaxRate;
     privateCash += yearlyRent - privateIncomeTax;
@@ -537,6 +825,36 @@ export function calculateProjection(input) {
     const buildingBookValue = foundationOwnsProperty
       ? buildingDepreciableValue + landBookBase
       : 0;
+
+    // Direktaktien (§ 8b KStG / § 9 Nr. 2a GewStG)
+    let directShareDividendKst = 0;
+    let directShareDividendGewSt = 0;
+    let foundationDirectShareLiquidationValue = foundationDirectShareBalance;
+    if (directShareEnabled && foundationDirectShareBalance > 0) {
+      const dividendGross =
+        foundationDirectShareBalance * Math.max(0, directShareConfig.dividendYield ?? 0);
+      const priceGrowth =
+        foundationDirectShareBalance * Math.max(0, directShareConfig.priceGrowthRate ?? 0);
+      const divTaxes = calculateDirectShareTaxes({
+        dividendGross,
+        capitalGainGross: 0,
+        holdingPercent: directShareConfig.holdingPercent ?? 10,
+        gewerbesteuerRate: input.gewerbesteuerRate ?? 0,
+      });
+      directShareDividendKst = divTaxes.dividendKst;
+      directShareDividendGewSt = divTaxes.dividendGewSt;
+      const dividendNet = dividendGross - directShareDividendKst - directShareDividendGewSt;
+      foundationDirectShareBalance += priceGrowth + dividendNet;
+      foundationDirectShareBasis += dividendNet;
+      const unrealizedGain = Math.max(0, foundationDirectShareBalance - foundationDirectShareBasis);
+      const liquidationTax = calculateDirectShareTaxes({
+        dividendGross: 0,
+        capitalGainGross: unrealizedGain,
+        holdingPercent: directShareConfig.holdingPercent ?? 10,
+        gewerbesteuerRate: input.gewerbesteuerRate ?? 0,
+      }).totalTax;
+      foundationDirectShareLiquidationValue = foundationDirectShareBalance - liquidationTax;
+    }
 
     // Erbersatzsteuer: Auslösung alle 30 Jahre (frühestens Jahr 30, nie Jahr 0)
     const erbersatzInstallment = input.erbersatzInstallment ?? true;
@@ -551,8 +869,14 @@ export function calculateProjection(input) {
         input.foundationEtfPartialExemptionRate,
       );
       const netWealthForErbs = foundationOwnsProperty
-        ? foundationCash + foundationEtfLiquidationForErbs + currentPropertyValue - remainingLoan
-        : foundationCash + foundationEtfLiquidationForErbs;
+        ? foundationCash +
+          foundationEtfLiquidationForErbs +
+          foundationDirectShareLiquidationValue +
+          currentPropertyValue -
+          remainingLoan
+        : foundationCash +
+          foundationEtfLiquidationForErbs +
+          foundationDirectShareLiquidationValue;
       const perChildTaxable = Math.max(
         0,
         netWealthForErbs / ERBERSATZ_CHILDREN - ERBERSATZ_CHILD_ALLOWANCE,
@@ -618,11 +942,26 @@ export function calculateProjection(input) {
         foundationEtfTaxedGains *= (1 - distSale.fraction);
       }
 
-      // Steuer auf Destinatärsebene (§ 20 Abs. 1 Nr. 9 EStG; Abgeltungsteuer)
-      const perPersonGross = distributionGross / input.destinatarCount;
-      const taxablePerPerson = Math.max(0, perPersonGross - input.destinatarSaverAllowance);
-      const taxPerPerson = taxablePerPerson * input.destinatarTaxRate;
-      distributionTax = taxPerPerson * input.destinatarCount;
+      // Steuer auf Destinatärsebene (§ 20 Abs. 1 Nr. 9 EStG; Abgeltungsteuer oder Günstigerprüfung § 32d Abs. 6 EStG)
+      if (Array.isArray(input.destinatarProfiles) && input.destinatarProfiles.length > 0) {
+        const splitResult = calculateOptimalDistributionSplit({
+          totalGross: distributionGross,
+          beneficiaries: input.destinatarProfiles,
+          taxRate: input.destinatarTaxRate,
+          useGuenstigerpruefung: Boolean(input.destinatarUseGuenstigerpruefung),
+        });
+        distributionTax = splitResult.totalTax;
+      } else {
+        const effectiveRate = calculateEffectiveDestinatarTaxRate({
+          flatTaxRate: input.destinatarTaxRate,
+          personalTaxRate: input.destinatarPersonalTaxRate ?? null,
+          useGuenstigerpruefung: Boolean(input.destinatarUseGuenstigerpruefung),
+        });
+        const perPersonGross = distributionGross / input.destinatarCount;
+        const taxablePerPerson = Math.max(0, perPersonGross - input.destinatarSaverAllowance);
+        const taxPerPerson = taxablePerPerson * effectiveRate;
+        distributionTax = taxPerPerson * input.destinatarCount;
+      }
       distributionNet = distributionGross - distributionTax;
 
       // Brutto-Ausschüttung mindert Stiftungsliquidität
@@ -635,12 +974,16 @@ export function calculateProjection(input) {
     // typischen Renditen über dem Basisertrag, da dann der Basisertrag die Obergrenze ist).
     // In Randfällen (Rendite < Basisertrag) kann die Schätzung den tatsächlichen Wert
     // leicht übersteigen; der tatsächlich genutzte Anteil wird nach applyEtfYear korrigiert.
+    const etfDistributionYield = Math.max(0, input.etfDistributionYield ?? 0);
     const foundationEtfVorabBase = foundationEtfBalance;
     const foundationVorabTaxableGainEst = Math.max(
       0,
-      Math.min(
-        foundationEtfBalance * input.etfReturnRate,
-        foundationEtfBalance * input.etfBasisInterestRate * ETF_VORABPAUSCHALE_BASIS_FACTOR,
+      Math.max(
+        0,
+        Math.min(
+          foundationEtfBalance * input.etfReturnRate,
+          foundationEtfBalance * input.etfBasisInterestRate * ETF_VORABPAUSCHALE_BASIS_FACTOR,
+        ) - foundationEtfBalance * etfDistributionYield,
       ) * (1 - input.foundationEtfPartialExemptionRate),
     );
     const foundationVorabCarryforwardUsed = Math.min(taxLossCarryforward, foundationVorabTaxableGainEst);
@@ -656,6 +999,7 @@ export function calculateProjection(input) {
       basisInterestRate: input.etfBasisInterestRate,
       taxRate: input.foundationEtfTaxRate,
       partialExemptionRate: input.foundationEtfPartialExemptionRate,
+      distributionYield: etfDistributionYield,
     });
     foundationCash = foundationEtf.cashAfterInvestment;
     // Anpassen des Verlustvortrags auf den tatsächlich genutzten Anteil (für Randfall: Schätzung > Ist).
@@ -698,6 +1042,7 @@ export function calculateProjection(input) {
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: personEtfSaverAllowance,
       lossCarryforward: personEtfLossCarryforward,
+      distributionYield: etfDistributionYield,
     });
     personCash = personEtf.cashAfterInvestment;
     personEtfBalance = personEtf.etfBalanceAfterTax;
@@ -717,6 +1062,7 @@ export function calculateProjection(input) {
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: input.saverAllowance,
       lossCarryforward: compareEtfLossCarryforward,
+      distributionYield: etfDistributionYield,
     });
     privateCash = compareEtf.cashAfterInvestment;
     compareEtfBalance = compareEtf.etfBalanceAfterTax;
@@ -736,6 +1082,7 @@ export function calculateProjection(input) {
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: input.saverAllowance,
       lossCarryforward: etfOnlyEtfLossCarryforward,
+      distributionYield: etfDistributionYield,
     });
     etfOnlyCash = etfOnlyEtf.cashAfterInvestment;
     etfOnlyEtfBalance = etfOnlyEtf.etfBalanceAfterTax;
@@ -807,6 +1154,7 @@ export function calculateProjection(input) {
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: input.saverAllowance,
       lossCarryforward: selfUseEtfLossCarryforward,
+      distributionYield: etfDistributionYield,
     });
     selfUseCash = selfUseEtf.cashAfterInvestment;
     selfUseEtfBalance = selfUseEtf.etfBalanceAfterTax;
@@ -835,6 +1183,7 @@ export function calculateProjection(input) {
       foundationWealth:
         foundationCash +
         foundationEtf.etfLiquidationValue +
+        foundationDirectShareLiquidationValue +
         (foundationOwnsProperty ? currentPropertyValue : 0) -
         remainingLoan -
         erbsRemainingLiability,
@@ -858,6 +1207,7 @@ export function calculateProjection(input) {
       guvMaintenanceCashOut: maintenanceCashOut,
       guvMaintenanceFullDeduction: maintenanceFullDeduction,
       guvMaintenanceSpreadDeduction: maintenanceSpreadDeduction,
+      guvMaintenanceAfaAddition: maintenanceAfaAddition,
       guvMaintenanceEtfSaleGross: maintenanceEtfSaleGross,
       guvMaintenanceEtfSaleTax: maintenanceEtfSaleTax,
       guvMaintenanceEtfSaleNet: maintenanceEtfSaleNet,
@@ -879,10 +1229,15 @@ export function calculateProjection(input) {
       // Bilanz
       buildingDepreciableValue,
       buildingBookValue,
-      totalAssets: foundationCash + foundationEtf.etfLiquidationValue + buildingBookValue,
+      totalAssets:
+        foundationCash +
+        foundationEtf.etfLiquidationValue +
+        foundationDirectShareLiquidationValue +
+        buildingBookValue,
       equity:
         foundationCash +
         foundationEtf.etfLiquidationValue +
+        foundationDirectShareLiquidationValue +
         buildingBookValue -
         remainingLoan -
         erbsRemainingLiability,
@@ -904,7 +1259,7 @@ export function calculateProjection(input) {
       compareMaintenanceCashOut: privateMaintCashOut,
       compareMaintenanceFullDeduction: privateMaintFullDeduction,
       compareMaintenanceSpreadDeduction: privateMaintSpreadDeduction,
-      compareMaintenanceAfaAddition: 0,
+      compareMaintenanceAfaAddition: privateMaintAfaAddition,
       compareMaintenanceEtfSaleGross: privateMaintEtfSaleGross,
       compareMaintenanceEtfSaleTax: privateMaintEtfSaleTax,
       compareMaintenanceEtfSaleNet: privateMaintEtfSaleNet,
@@ -947,6 +1302,19 @@ export function calculateProjection(input) {
         privateRemainingDepreciableBuilding +
         input.landValue +
         (input.comparePaysRealEstateTax ? realEstateTaxLandPortion : 0),
+      compareIncomeTax: privateIncomeTax,
+      additionalEndowmentGross,
+      additionalEndowmentGiftTax,
+      additionalEndowmentNet,
+      foundationEtfDistributionTax: foundationEtf.etfDistributionTax,
+      personEtfDistributionTax: personEtf.etfDistributionTax,
+      compareEtfDistributionTax: compareEtf.etfDistributionTax,
+      etfOnlyEtfDistributionTax: etfOnlyEtf.etfDistributionTax,
+      selfUseEtfDistributionTax: selfUseEtf.etfDistributionTax,
+      foundationDirectShareBalance,
+      foundationDirectShareLiquidationValue,
+      directShareDividendKst,
+      directShareDividendGewSt,
     });
   }
 
@@ -984,8 +1352,16 @@ export function calculateProjection(input) {
     initialCash,
     deferredPurchase,
     purchaseYear,
-    annualDepreciationBase: depreciableBuildingBase * input.depreciationRate,
+    annualDepreciationBase:
+      depreciableBuildingBase *
+      ((input.depreciationMethod ?? "linear") === "degressive"
+        ? DEGRESSIVE_AFA_RATE
+        : input.depreciationRate),
     propertyExitComparison,
+    acquisitionMaintenanceLimit,
+    acquisitionMaintenanceFirst3YearsTotal,
+    acquisitionMaintenanceExceeded,
+    acquisitionMaintenanceExcessAmount,
     rows,
   };
 }
@@ -1048,6 +1424,475 @@ export function calculateSensitivityMatrix2D(
   );
 
   return { etfRates, loanRates, cells };
+}
+
+export const TAX_BREAKDOWN_ITEMS = [
+  { key: "giftTax", label: "Schenkungsteuer", color: "#8b5cf6" },
+  { key: "erbersatzsteuer", label: "Erbersatzsteuer", color: "#ec4899" },
+  { key: "kst", label: "Körperschaftsteuer + SolZ", color: "#0f766e" },
+  { key: "gewerbesteuer", label: "Gewerbesteuer", color: "#14b8a6" },
+  { key: "capitalGainsTax", label: "Kapitalertragsteuer / Abgeltungsteuer", color: "#0284c7" },
+  { key: "churchTax", label: "Kirchensteuer", color: "#6366f1" },
+  { key: "realEstateTax", label: "Grunderwerbsteuer", color: "#f59e0b" },
+  { key: "personalTax", label: "Einkommensteuer (Darlehen / Privat)", color: "#dc2626" },
+];
+
+/**
+ * Computes cumulative taxes by tax type over the full projection period
+ * for both the foundation path and the active private comparison path.
+ *
+ * @param {ReturnType<typeof calculateProjection>} result
+ * @param {{
+ *   compareType?: string,
+ *   includeRealEstate?: boolean,
+ *   churchTaxRate?: number,
+ * }} [options]
+ */
+export function calculateTaxBreakdown(
+  result,
+  { compareType = "rental", includeRealEstate = false, churchTaxRate = 0 } = {},
+) {
+  const rows = result?.rows ?? [];
+  const k = Math.max(0, churchTaxRate);
+  const churchShare = k > 0 ? k / (1 + SOLZ_ON_KST + k) : 0;
+
+  let erbersatzsteuer = 0;
+  let kst = 0;
+  let gewerbesteuer = 0;
+  let foundationEtfTax = 0;
+  let privateAbgeltungInFoundationPath = 0;
+  let foundationPersonalTax = 0;
+  let additionalGiftTax = 0;
+
+  let privateAbgeltungTotal = 0;
+  let privatePersonalTax = 0;
+
+  const effectiveCompare =
+    !includeRealEstate || compareType === "etfOnly"
+      ? "etfOnly"
+      : compareType === "selfUse"
+        ? "selfUse"
+        : "rental";
+
+  for (const row of rows) {
+    additionalGiftTax += row.additionalEndowmentGiftTax ?? 0;
+    erbersatzsteuer += row.erbsInstallmentPaid ?? 0;
+    kst += (row.guvKstAmount ?? 0) + (row.directShareDividendKst ?? 0);
+    gewerbesteuer += (row.guvGewStAmount ?? 0) + (row.directShareDividendGewSt ?? 0);
+    foundationEtfTax +=
+      (row.foundationVorabTax ?? 0) +
+      (row.foundationEtfDistributionTax ?? 0) +
+      (row.foundationEtfSaleTax ?? 0) +
+      (row.etfSaleTaxForPurchase ?? 0) +
+      (row.guvMaintenanceEtfSaleTax ?? 0) +
+      (row.distributionEtfSaleTax ?? 0);
+    privateAbgeltungInFoundationPath +=
+      (row.personVorabTax ?? 0) +
+      (row.personEtfDistributionTax ?? 0) +
+      (row.personEtfSaleTax ?? 0) +
+      (row.distributionTax ?? 0);
+    foundationPersonalTax += row.personGuvTax ?? 0;
+
+    if (effectiveCompare === "etfOnly") {
+      privateAbgeltungTotal +=
+        (row.etfOnlyVorabTax ?? 0) +
+        (row.etfOnlyEtfDistributionTax ?? 0) +
+        (row.etfOnlyEtfSaleTax ?? 0);
+    } else if (effectiveCompare === "selfUse") {
+      privateAbgeltungTotal +=
+        (row.selfUseVorabTax ?? 0) +
+        (row.selfUseEtfDistributionTax ?? 0) +
+        (row.selfUseEtfSaleTax ?? 0) +
+        (row.selfUseMaintEtfSaleTax ?? 0);
+    } else {
+      privateAbgeltungTotal +=
+        (row.compareVorabTax ?? 0) +
+        (row.compareEtfDistributionTax ?? 0) +
+        (row.compareEtfSaleTax ?? 0) +
+        (row.compareMaintenanceEtfSaleTax ?? 0);
+      privatePersonalTax += row.compareIncomeTax ?? 0;
+    }
+  }
+
+  const foundationChurchTax = privateAbgeltungInFoundationPath * churchShare;
+  const foundationCapitalGainsTax =
+    foundationEtfTax + (privateAbgeltungInFoundationPath - foundationChurchTax);
+
+  const privateChurchTax = privateAbgeltungTotal * churchShare;
+  const privateCapitalGainsTax = privateAbgeltungTotal - privateChurchTax;
+
+  const foundation = {
+    giftTax: (result?.giftTax ?? 0) + additionalGiftTax,
+    erbersatzsteuer,
+    kst,
+    gewerbesteuer,
+    capitalGainsTax: foundationCapitalGainsTax,
+    churchTax: foundationChurchTax,
+    realEstateTax: result?.purchaseYear !== null ? (result?.realEstateTax ?? 0) : 0,
+    personalTax: foundationPersonalTax,
+  };
+
+  const privateTotals = {
+    giftTax: 0,
+    erbersatzsteuer: 0,
+    kst: 0,
+    gewerbesteuer: 0,
+    capitalGainsTax: privateCapitalGainsTax,
+    churchTax: privateChurchTax,
+    realEstateTax: effectiveCompare === "etfOnly" ? 0 : (result?.privateRealEstateTax ?? 0),
+    personalTax: privatePersonalTax,
+  };
+
+  const foundationTotal = TAX_BREAKDOWN_ITEMS.reduce(
+    (sum, item) => sum + foundation[item.key],
+    0,
+  );
+  const privateTotal = TAX_BREAKDOWN_ITEMS.reduce(
+    (sum, item) => sum + privateTotals[item.key],
+    0,
+  );
+
+  return {
+    items: TAX_BREAKDOWN_ITEMS,
+    foundation,
+    private: privateTotals,
+    foundationTotal,
+    privateTotal,
+  };
+}
+
+/**
+ * Computes cumulative structure costs (setup + annual admin) and cumulative
+ * tax savings of the foundation path against the active private comparison path.
+ *
+ * @param {ReturnType<typeof calculateProjection>} result
+ * @param {{
+ *   compareType?: string,
+ *   includeRealEstate?: boolean,
+ * }} [options]
+ */
+export function calculateStructureCostVsTaxSavings(
+  result,
+  { compareType = "rental", includeRealEstate = false } = {},
+) {
+  const rows = result?.rows ?? [];
+  const effectiveCompare =
+    !includeRealEstate || compareType === "etfOnly"
+      ? "etfOnly"
+      : compareType === "selfUse"
+        ? "selfUse"
+        : "rental";
+
+  let cumulativeStructureCost = result?.foundationSetupCost ?? 0;
+  let cumulativeFoundationTax =
+    (result?.giftTax ?? 0) +
+    (result?.purchaseYear === 0 ? (result?.realEstateTax ?? 0) : 0);
+  let cumulativePrivateTax =
+    effectiveCompare === "etfOnly" ? 0 : (result?.privateRealEstateTax ?? 0);
+
+  let paybackYear = null;
+  const yearlyRows = [];
+
+  for (const row of rows) {
+    if (row.year === 0) {
+      const cumulativeTaxSaving = cumulativePrivateTax - cumulativeFoundationTax;
+      yearlyRows.push({
+        year: 0,
+        cumulativeStructureCost,
+        cumulativeTaxSaving,
+        netBenefit: cumulativeTaxSaving - cumulativeStructureCost,
+      });
+      continue;
+    }
+
+    cumulativeStructureCost += row.guvAdminCost ?? 0;
+    const foundationYearTax =
+      (row.additionalEndowmentGiftTax ?? 0) +
+      (row.erbsInstallmentPaid ?? 0) +
+      (row.guvKstAmount ?? 0) +
+      (row.directShareDividendKst ?? 0) +
+      (row.guvGewStAmount ?? 0) +
+      (row.directShareDividendGewSt ?? 0) +
+      (row.foundationVorabTax ?? 0) +
+      (row.foundationEtfDistributionTax ?? 0) +
+      (row.foundationEtfSaleTax ?? 0) +
+      (row.etfSaleTaxForPurchase ?? 0) +
+      (row.guvMaintenanceEtfSaleTax ?? 0) +
+      (row.distributionEtfSaleTax ?? 0) +
+      (row.personVorabTax ?? 0) +
+      (row.personEtfDistributionTax ?? 0) +
+      (row.personEtfSaleTax ?? 0) +
+      (row.distributionTax ?? 0) +
+      (row.personGuvTax ?? 0) +
+      (row.propertyBoughtThisYear ? (result?.realEstateTax ?? 0) : 0);
+
+    let privateYearTax = 0;
+    if (effectiveCompare === "etfOnly") {
+      privateYearTax =
+        (row.etfOnlyVorabTax ?? 0) +
+        (row.etfOnlyEtfDistributionTax ?? 0) +
+        (row.etfOnlyEtfSaleTax ?? 0);
+    } else if (effectiveCompare === "selfUse") {
+      privateYearTax =
+        (row.selfUseVorabTax ?? 0) +
+        (row.selfUseEtfDistributionTax ?? 0) +
+        (row.selfUseEtfSaleTax ?? 0) +
+        (row.selfUseMaintEtfSaleTax ?? 0);
+    } else {
+      privateYearTax =
+        (row.compareIncomeTax ?? 0) +
+        (row.compareVorabTax ?? 0) +
+        (row.compareEtfDistributionTax ?? 0) +
+        (row.compareEtfSaleTax ?? 0) +
+        (row.compareMaintenanceEtfSaleTax ?? 0);
+    }
+
+    cumulativeFoundationTax += foundationYearTax;
+    cumulativePrivateTax += privateYearTax;
+    const cumulativeTaxSaving = cumulativePrivateTax - cumulativeFoundationTax;
+    const netBenefit = cumulativeTaxSaving - cumulativeStructureCost;
+
+    if (paybackYear === null && cumulativeTaxSaving > cumulativeStructureCost) {
+      paybackYear = row.year;
+    }
+
+    yearlyRows.push({
+      year: row.year,
+      cumulativeStructureCost,
+      cumulativeTaxSaving,
+      netBenefit,
+    });
+  }
+
+  const last = yearlyRows[yearlyRows.length - 1] ?? {
+    cumulativeStructureCost: 0,
+    cumulativeTaxSaving: 0,
+    netBenefit: 0,
+  };
+  const finalStructureCost = last.cumulativeStructureCost;
+  const finalTaxSaving = last.cumulativeTaxSaving;
+  const netBenefit = last.netBenefit;
+  const returnOnCost = finalStructureCost > 0 ? netBenefit / finalStructureCost : null;
+
+  return {
+    rows: yearlyRows,
+    finalStructureCost,
+    finalTaxSaving,
+    netBenefit,
+    returnOnCost,
+    paybackYear,
+  };
+}
+
+/**
+ * Searches for the arm's-length loan interest rate (in 0.1 percentage point steps)
+ * within [minRate, maxRate] that maximizes total family wealth after tax.
+ *
+ * @param {Parameters<typeof calculateProjection>[0]} input
+ * @param {{ minRate?: number, maxRate?: number, step?: number }} [options]
+ */
+export function findOptimalLoanInterestRate(
+  input,
+  { minRate = 0.02, maxRate = 0.06, step = 0.001 } = {},
+) {
+  const safeMin = Math.max(0, minRate);
+  const safeMax = Math.max(safeMin, maxRate);
+  const safeStep = Math.max(0.0001, step);
+  const stepsCount = Math.round((safeMax - safeMin) / safeStep);
+
+  const candidates = [];
+  let bestRate = safeMin;
+  let bestTotalWealth = -Infinity;
+
+  for (let i = 0; i <= stepsCount; i += 1) {
+    const rate = i === stepsCount ? safeMax : Number((safeMin + i * safeStep).toFixed(6));
+    const sim = calculateProjection({
+      ...input,
+      loanInterestRate: rate,
+      loanInterestSteps: [],
+    });
+    const lastRow = sim.rows[sim.rows.length - 1];
+    const totalWealth = lastRow ? lastRow.foundationWealth + lastRow.personAssetPosition : 0;
+    candidates.push({ rate, totalWealth });
+    if (totalWealth > bestTotalWealth) {
+      bestTotalWealth = totalWealth;
+      bestRate = rate;
+    }
+  }
+
+  return {
+    bestRate,
+    bestTotalWealth,
+    candidates,
+  };
+}
+
+/**
+ * Compares final family wealth and private comparison wealth between
+ * accumulating (distributionYield = 0) and distributing ETFs.
+ *
+ * @param {Parameters<typeof calculateProjection>[0]} input
+ * @param {{ compareType?: string, includeRealEstate?: boolean }} [options]
+ */
+export function calculateDistributingVsAccumulatingComparison(
+  input,
+  { compareType = "rental", includeRealEstate = false } = {},
+) {
+  const accSim = calculateProjection({ ...input, etfDistributionYield: 0 });
+  const distSim = calculateProjection(input);
+  const accLast = accSim.rows[accSim.rows.length - 1];
+  const distLast = distSim.rows[distSim.rows.length - 1];
+
+  const getCompareWealth = (row) =>
+    !row
+      ? 0
+      : !includeRealEstate || compareType === "etfOnly"
+        ? row.etfOnlyWealth
+        : compareType === "selfUse"
+          ? row.selfUseWealth
+          : row.compareWealth;
+
+  const accFamilyWealth = accLast ? accLast.foundationWealth + accLast.personAssetPosition : 0;
+  const distFamilyWealth = distLast ? distLast.foundationWealth + distLast.personAssetPosition : 0;
+  const accCompareWealth = getCompareWealth(accLast);
+  const distCompareWealth = getCompareWealth(distLast);
+
+  return {
+    accFamilyWealth,
+    distFamilyWealth,
+    familyWealthDifference: distFamilyWealth - accFamilyWealth,
+    accCompareWealth,
+    distCompareWealth,
+    compareWealthDifference: distCompareWealth - accCompareWealth,
+  };
+}
+
+/**
+ * Computes wealth after property sale (net of capital gains tax / § 23 EStG)
+ * for every year of the projection period and identifies the best sale year.
+ *
+ * @param {ReturnType<typeof calculateProjection>} result
+ */
+export function calculateBestPropertySaleYear(result) {
+  const rows = result?.rows ?? [];
+  const propertyValue = result?.propertyValue ?? 0;
+  if (rows.length <= 1 || propertyValue <= 0) {
+    return null;
+  }
+
+  const yearlySales = [];
+  let bestFoundationYear = null;
+  let bestPrivateYear = null;
+
+  for (let i = 1; i < rows.length; i += 1) {
+    const row = rows[i];
+    const exit = computePropertyExitComparison({
+      salePrice: row.propertyMarketValue ?? propertyValue,
+      foundationBookValue: row.buildingBookValue,
+      privateBookValue: row.privateBookValue,
+      exitYear: row.year,
+      personalTaxRate: row.personalTaxRate,
+    });
+    const foundationWealthAfterSale =
+      row.foundationWealth + row.personAssetPosition - exit.foundationCapitalGainsTax;
+    const privateWealthAfterSale = row.compareWealth - exit.privateCapitalGainsTax;
+
+    const entry = {
+      year: row.year,
+      foundationWealthAfterSale,
+      privateWealthAfterSale,
+      foundationSaleTax: exit.foundationCapitalGainsTax,
+      privateSaleTax: exit.privateCapitalGainsTax,
+      advantageAfterSale: foundationWealthAfterSale - privateWealthAfterSale,
+      isPrivateTaxFree: exit.isPrivateTaxFree,
+    };
+    yearlySales.push(entry);
+
+    if (!bestFoundationYear || foundationWealthAfterSale > bestFoundationYear.wealth) {
+      bestFoundationYear = { year: row.year, wealth: foundationWealthAfterSale };
+    }
+    if (!bestPrivateYear || privateWealthAfterSale > bestPrivateYear.wealth) {
+      bestPrivateYear = { year: row.year, wealth: privateWealthAfterSale };
+    }
+  }
+
+  return {
+    yearlySales,
+    bestFoundationYear,
+    bestPrivateYear,
+  };
+}
+
+/**
+ * Bisection goal-seek to find the minimum value of a parameter (initialCapital,
+ * monthlyRent, or etfReturnRate) that achieves break-even in targetYear.
+ *
+ * @param {Parameters<typeof calculateProjection>[0]} input
+ * @param {{
+ *   targetYear: number,
+ *   parameter?: "initialCapital" | "monthlyRent" | "etfReturnRate",
+ *   compareType?: string,
+ *   includeRealEstate?: boolean,
+ *   minValue?: number,
+ *   maxValue?: number,
+ *   maxIterations?: number,
+ * }} options
+ */
+export function findBreakEvenGoalSeek(
+  input,
+  {
+    targetYear,
+    parameter = "initialCapital",
+    compareType = "rental",
+    includeRealEstate = false,
+    minValue,
+    maxValue,
+    maxIterations = 32,
+  },
+) {
+  const defaultRanges = {
+    initialCapital: [0, 10_000_000],
+    monthlyRent: [0, 50_000],
+    etfReturnRate: [0, 0.25],
+  };
+  const [defMin, defMax] = defaultRanges[parameter] ?? defaultRanges.initialCapital;
+  let lo = minValue ?? defMin;
+  let hi = maxValue ?? defMax;
+  const clampedYear = Math.max(1, Math.min(Math.round(targetYear), input.projectionYears));
+
+  const achievesBreakEven = (candidateValue) => {
+    const sim = calculateProjection({
+      ...input,
+      [parameter]: candidateValue,
+    });
+    const row = sim.rows[clampedYear];
+    if (!row) return false;
+    const compareWealth =
+      !includeRealEstate || compareType === "etfOnly"
+        ? row.etfOnlyWealth
+        : compareType === "selfUse"
+          ? row.selfUseWealth
+          : row.compareWealth;
+    return row.foundationWealth + row.personAssetPosition >= compareWealth;
+  };
+
+  if (achievesBreakEven(lo)) {
+    return { found: true, value: lo, targetYear: clampedYear, parameter };
+  }
+  if (!achievesBreakEven(hi)) {
+    return { found: false, value: null, targetYear: clampedYear, parameter };
+  }
+
+  for (let i = 0; i < maxIterations; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (achievesBreakEven(mid)) {
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+
+  return { found: true, value: hi, targetYear: clampedYear, parameter };
 }
 
 export const DEFAULT_RESULT = calculateProjection({

@@ -110,3 +110,130 @@ export function calculateAbgeltungsteuerWithChurchTax(churchTaxRate = 0) {
   const baseEStRate = 0.25 / (1 + 0.25 * k);
   return baseEStRate * (1 + SOLZ_ON_KST + k);
 }
+
+/**
+ * Berechnet den effektiven Steuersatz für Destinatärszahlungen unter
+ * Berücksichtigung der Günstigerprüfung (§ 32d Abs. 6 EStG).
+ *
+ * @param {{
+ *   flatTaxRate: number,
+ *   personalTaxRate?: number | null,
+ *   useGuenstigerpruefung?: boolean,
+ * }} params
+ * @returns {number}
+ */
+export function calculateEffectiveDestinatarTaxRate({
+  flatTaxRate,
+  personalTaxRate = null,
+  useGuenstigerpruefung = false,
+}) {
+  if (
+    useGuenstigerpruefung &&
+    personalTaxRate !== null &&
+    personalTaxRate !== undefined &&
+    Number.isFinite(personalTaxRate)
+  ) {
+    return Math.min(flatTaxRate, Math.max(0, personalTaxRate));
+  }
+  return flatTaxRate;
+}
+
+/**
+ * Berechnet die Schenkungsteuer für mehrere Zuwendungen desselben Stifters
+ * unter Zusammenrechnung innerhalb von 10 Jahren (§ 14 Abs. 1 ErbStG).
+ *
+ * @param {{
+ *   gifts: Array<{ year: number, amount: number }>,
+ *   allowance: number,
+ *   taxClass: "I" | "II" | "III",
+ * }} params
+ */
+export function calculateGiftTaxWith10YearAggregation({ gifts, allowance, taxClass }) {
+  const sorted = [...(gifts ?? [])].sort((a, b) => a.year - b.year);
+  const processed = [];
+
+  for (const gift of sorted) {
+    const priorInWindow = processed.filter((p) => gift.year - p.year <= 10);
+    const totalIn10YrWindow =
+      priorInWindow.reduce((sum, p) => sum + p.amount, 0) + Math.max(0, gift.amount);
+    const taxOnSum = calculateGiftTaxByBrackets(
+      Math.max(0, totalIn10YrWindow - Math.max(0, allowance)),
+      taxClass,
+    );
+    const taxPaidOnPrior = priorInWindow.reduce((sum, p) => sum + p.taxPaid, 0);
+    const taxPaid = Math.max(0, taxOnSum - taxPaidOnPrior);
+    processed.push({
+      year: gift.year,
+      amount: Math.max(0, gift.amount),
+      taxPaid,
+      totalIn10YrWindow,
+    });
+  }
+
+  return processed;
+}
+
+/**
+ * Schlägt einen Zustiftungsplan vor, der alle 10 Jahre (§ 14 ErbStG)
+ * den vollen Freibetrag steuerfrei ausschöpft.
+ *
+ * @param {{ projectionYears: number, allowance: number, donorCount?: number }} params
+ */
+export function suggest10YearEndowmentPlan({ projectionYears, allowance, donorCount = 1 }) {
+  const years = [];
+  for (let y = 11; y <= projectionYears; y += 11) {
+    years.push(y);
+  }
+  return years.map((year) => ({
+    year,
+    amount: Math.max(0, allowance) * Math.max(1, donorCount),
+  }));
+}
+
+/**
+ * Berechnet KSt (+ SolZ) und Gewerbesteuer für Direktaktien in der Stiftung
+ * gemäß § 8b KStG und § 9 Nr. 2a GewStG.
+ *
+ * @param {{
+ *   dividendGross?: number,
+ *   capitalGainGross?: number,
+ *   holdingPercent?: number,
+ *   gewerbesteuerRate?: number,
+ *   kstCombinedRate?: number,
+ * }} params
+ */
+export function calculateDirectShareTaxes({
+  dividendGross = 0,
+  capitalGainGross = 0,
+  holdingPercent = 10,
+  gewerbesteuerRate = 0,
+  kstCombinedRate = KST_COMBINED_RATE,
+}) {
+  const safeDiv = Math.max(0, dividendGross);
+  const safeGain = Math.max(0, capitalGainGross);
+  const safeHolding = Math.max(0, holdingPercent);
+  const safeGewSt = Math.max(0, gewerbesteuerRate);
+
+  // Veräußerungsgewinne: 95 % steuerfrei (§ 8b Abs. 2, 3 KStG -> 5 % steuerpflichtig)
+  const taxableGainKst = safeGain * 0.05;
+  const gainKst = taxableGainKst * kstCombinedRate;
+  const gainGewSt = taxableGainKst * safeGewSt;
+
+  // Dividenden: >= 10 % Beteiligung -> 95 % steuerfrei; < 10 % -> 100 % steuerpflichtig (§ 8b Abs. 4 KStG)
+  const taxableDividendKst = safeHolding >= 10 ? safeDiv * 0.05 : safeDiv;
+  // Gewerbesteuer: < 15 % Beteiligung -> 100 % Hinzurechnung (§ 9 Nr. 2a GewStG)
+  const taxableDividendGewSt = safeHolding >= 15 ? safeDiv * 0.05 : safeDiv;
+
+  const dividendKst = taxableDividendKst * kstCombinedRate;
+  const dividendGewSt = taxableDividendGewSt * safeGewSt;
+
+  return {
+    gainKst,
+    gainGewSt,
+    dividendKst,
+    dividendGewSt,
+    totalKst: gainKst + dividendKst,
+    totalGewSt: gainGewSt + dividendGewSt,
+    totalTax: gainKst + gainGewSt + dividendKst + dividendGewSt,
+  };
+}

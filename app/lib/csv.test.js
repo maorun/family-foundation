@@ -72,4 +72,31 @@ describe("csv helpers", () => {
     expect(csv).toContain("ETF-Rendite \\ Darlehenszins;3.00 %;4.00 %");
     expect(csv).toContain("6.00 %;10000.00;9000.00");
   });
+
+  it("includes tax breakdown rows when taxBreakdown is provided", () => {
+    const rows = [
+      {
+        year: 1,
+        foundationWealth: 100000,
+        personAssetPosition: 50000,
+        compareWealth: 140000,
+      },
+    ];
+    const csv = buildProjectionCsv(rows, {
+      taxBreakdown: {
+        items: [
+          { key: "giftTax", label: "Schenkungsteuer" },
+          { key: "kst", label: "Körperschaftsteuer + SolZ" },
+        ],
+        foundation: { giftTax: 5000, kst: 1200 },
+        private: { giftTax: 0, kst: 0 },
+        foundationTotal: 6200,
+        privateTotal: 0,
+      },
+    });
+    expect(csv).toContain("Steuerart;Stiftungspfad (EUR);Vergleichspfad (EUR);Differenz (EUR)");
+    expect(csv).toContain("Schenkungsteuer;5000.00;0.00;5000.00");
+    expect(csv).toContain("Körperschaftsteuer + SolZ;1200.00;0.00;1200.00");
+    expect(csv).toContain("Summe Steuern;6200.00;0.00;6200.00");
+  });
 });

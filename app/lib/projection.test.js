@@ -6,19 +6,32 @@ import {
   DEFAULT_RELATIONSHIP_ID,
   FIELD_DEFINITIONS,
   FOUNDATION_PRESETS,
+  TAX_BREAKDOWN_ITEMS,
   adjustForInflation,
   applyEtfYear,
   calculateAbgeltungsteuerWithChurchTax,
+  calculateBestPropertySaleYear,
   calculateBreakEvenYear,
+  calculateDirectShareTaxes,
+  calculateDistributingVsAccumulatingComparison,
+  calculateEffectiveDestinatarTaxRate,
   calculateGiftTaxByBrackets,
+  calculateGiftTaxWith10YearAggregation,
+  calculateOptimalDistributionSplit,
   calculateProjection,
   calculateSensitivityMatrix2D,
+  calculateSonderAfa7b,
+  calculateStructureCostVsTaxSavings,
+  calculateTaxBreakdown,
   computeEtfSaleTaxData,
   computePartialEtfSale,
   createProjectionInput,
+  findBreakEvenGoalSeek,
+  findOptimalLoanInterestRate,
   getEffectiveFormValues,
   getRelationshipOption,
   parseQueryParams,
+  suggest10YearEndowmentPlan,
   validateFormValues,
   validateLoanInterestSteps,
   validateMaintenanceEvents,
@@ -1441,5 +1454,902 @@ describe("FOUNDATION_PRESETS", () => {
       expect(validation.invalidIds).toEqual([]);
       expect(validation.input).not.toBeNull();
     }
+  });
+});
+
+describe("calculateTaxBreakdown", () => {
+  it("sums all tax types to the exact total taxes in the yearly rows", () => {
+    const churchRate = 0.09;
+    const abgeltungRate = calculateAbgeltungsteuerWithChurchTax(churchRate);
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        loanAmount: "400000",
+        annualDistribution: "10000",
+        privateEtfTaxRate: String((abgeltungRate * 100).toFixed(6)),
+        destinatarTaxRate: String((abgeltungRate * 100).toFixed(6)),
+      },
+      true,
+      true,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+    );
+    const result = calculateProjection(input);
+    const breakdown = calculateTaxBreakdown(result, {
+      compareType: "rental",
+      includeRealEstate: true,
+      churchTaxRate: churchRate,
+    });
+
+    expect(breakdown.items).toHaveLength(TAX_BREAKDOWN_ITEMS.length);
+
+    const expectedFoundationTotal =
+      result.giftTax +
+      (result.purchaseYear !== null ? result.realEstateTax : 0) +
+      result.rows.reduce(
+        (sum, row) =>
+          sum +
+          (row.erbsInstallmentPaid ?? 0) +
+          (row.guvKstAmount ?? 0) +
+          (row.guvGewStAmount ?? 0) +
+          (row.foundationVorabTax ?? 0) +
+          (row.foundationEtfSaleTax ?? 0) +
+          (row.etfSaleTaxForPurchase ?? 0) +
+          (row.guvMaintenanceEtfSaleTax ?? 0) +
+          (row.distributionEtfSaleTax ?? 0) +
+          (row.personVorabTax ?? 0) +
+          (row.personEtfSaleTax ?? 0) +
+          (row.distributionTax ?? 0) +
+          (row.personGuvTax ?? 0),
+        0,
+      );
+
+    const expectedPrivateTotal =
+      result.privateRealEstateTax +
+      result.rows.reduce(
+        (sum, row) =>
+          sum +
+          (row.compareIncomeTax ?? 0) +
+          (row.compareVorabTax ?? 0) +
+          (row.compareEtfSaleTax ?? 0) +
+          (row.compareMaintenanceEtfSaleTax ?? 0),
+        0,
+      );
+
+    expect(breakdown.foundationTotal).toBeCloseTo(expectedFoundationTotal, 2);
+    expect(breakdown.privateTotal).toBeCloseTo(expectedPrivateTotal, 2);
+    expect(breakdown.foundation.churchTax).toBeGreaterThan(0);
+    expect(breakdown.private.churchTax).toBeGreaterThan(0);
+  });
+
+  it("handles etfOnly and selfUse comparison modes", () => {
+    const effective = getEffectiveFormValues(DEFAULT_FORM_VALUES, true, false);
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+    );
+    const result = calculateProjection(input);
+
+    const etfOnlyBreakdown = calculateTaxBreakdown(result, {
+      compareType: "etfOnly",
+      includeRealEstate: true,
+      churchTaxRate: 0,
+    });
+    expect(etfOnlyBreakdown.private.realEstateTax).toBe(0);
+    expect(etfOnlyBreakdown.private.personalTax).toBe(0);
+    expect(etfOnlyBreakdown.private.churchTax).toBe(0);
+
+    const selfUseBreakdown = calculateTaxBreakdown(result, {
+      compareType: "selfUse",
+      includeRealEstate: true,
+      churchTaxRate: 0,
+    });
+    expect(selfUseBreakdown.private.realEstateTax).toBeCloseTo(result.privateRealEstateTax, 2);
+    expect(selfUseBreakdown.private.personalTax).toBe(0);
+  });
+});
+
+describe("calculateStructureCostVsTaxSavings", () => {
+  it("computes cumulative structure cost, tax savings, return on cost, and payback year", () => {
+    const mockResult = {
+      foundationSetupCost: 5000,
+      giftTax: 0,
+      realEstateTax: 0,
+      privateRealEstateTax: 0,
+      purchaseYear: null,
+      rows: [
+        { year: 0 },
+        {
+          year: 1,
+          guvAdminCost: 1000,
+          erbsInstallmentPaid: 0,
+          guvKstAmount: 1000,
+          guvGewStAmount: 0,
+          foundationVorabTax: 0,
+          foundationEtfSaleTax: 0,
+          etfSaleTaxForPurchase: 0,
+          guvMaintenanceEtfSaleTax: 0,
+          distributionEtfSaleTax: 0,
+          personVorabTax: 0,
+          personEtfSaleTax: 0,
+          distributionTax: 0,
+          personGuvTax: 0,
+          compareIncomeTax: 4000,
+          compareVorabTax: 0,
+          compareEtfSaleTax: 0,
+          compareMaintenanceEtfSaleTax: 0,
+        },
+        {
+          year: 2,
+          guvAdminCost: 1000,
+          erbsInstallmentPaid: 0,
+          guvKstAmount: 1000,
+          guvGewStAmount: 0,
+          foundationVorabTax: 0,
+          foundationEtfSaleTax: 0,
+          etfSaleTaxForPurchase: 0,
+          guvMaintenanceEtfSaleTax: 0,
+          distributionEtfSaleTax: 0,
+          personVorabTax: 0,
+          personEtfSaleTax: 0,
+          distributionTax: 0,
+          personGuvTax: 0,
+          compareIncomeTax: 6000,
+          compareVorabTax: 0,
+          compareEtfSaleTax: 0,
+          compareMaintenanceEtfSaleTax: 0,
+        },
+      ],
+    };
+
+    // Year 1: cost = 6000, taxSaving = 3000 -> no payback yet
+    // Year 2: cost = 7000, taxSaving = 8000 -> payback in year 2!
+    // returnOnCost = (8000 - 7000) / 7000 = 1/7
+    const analysis = calculateStructureCostVsTaxSavings(/** @type {any} */ (mockResult), {
+      compareType: "rental",
+      includeRealEstate: true,
+    });
+    expect(analysis.paybackYear).toBe(2);
+    expect(analysis.finalStructureCost).toBe(7000);
+    expect(analysis.finalTaxSaving).toBe(8000);
+    expect(analysis.netBenefit).toBe(1000);
+    expect(analysis.returnOnCost).toBeCloseTo(1 / 7, 6);
+  });
+
+  it("returns null paybackYear when tax savings never exceed structure cost", () => {
+    const mockResult = {
+      foundationSetupCost: 20000,
+      giftTax: 10000,
+      realEstateTax: 0,
+      privateRealEstateTax: 0,
+      purchaseYear: null,
+      rows: [
+        { year: 0 },
+        {
+          year: 1,
+          guvAdminCost: 3000,
+          guvKstAmount: 500,
+          compareIncomeTax: 1000,
+        },
+      ],
+    };
+
+    const analysis = calculateStructureCostVsTaxSavings(/** @type {any} */ (mockResult), {
+      compareType: "rental",
+      includeRealEstate: true,
+    });
+    expect(analysis.paybackYear).toBeNull();
+    expect(analysis.finalStructureCost).toBe(23000);
+    expect(analysis.finalTaxSaving).toBe(-9500);
+  });
+});
+
+describe("degressive depreciation (§ 7 Abs. 5a EStG)", () => {
+  it("computes 5 % degressive AfA for the first 3 years, switches to linear, and never exceeds building value", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "1000000",
+        loanAmount: "0",
+        buildingValue: "400000",
+        landValue: "100000",
+        realEstateTaxRate: "0",
+        depreciationRate: "3",
+        projectionYears: "50",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+      false,
+      false,
+      false,
+      [],
+      false,
+      false,
+      1,
+      true,
+      [],
+      "degressive",
+    );
+    const result = calculateProjection(input);
+
+    // Year 1: 400,000 * 5% = 20,000
+    expect(result.rows[1].guvDepreciation).toBeCloseTo(20000, 2);
+    // Year 2: 380,000 * 5% = 19,000
+    expect(result.rows[2].guvDepreciation).toBeCloseTo(19000, 2);
+    // Year 3: 361,000 * 5% = 18,050
+    expect(result.rows[3].guvDepreciation).toBeCloseTo(18050, 2);
+
+    // Switch to linear occurs in year 15 when 1 / (33.333 - 14) > 5%
+    // Year 14 is still degressive (< year 13), year 15 switches (> year 14 * 0.95) and stays constant
+    expect(result.rows[14].guvDepreciation).toBeLessThan(result.rows[13].guvDepreciation);
+    expect(result.rows[15].guvDepreciation).toBeGreaterThan(result.rows[14].guvDepreciation * 0.95);
+    expect(result.rows[16].guvDepreciation).toBeCloseTo(result.rows[15].guvDepreciation, 2);
+
+    const totalDepreciation = result.rows
+      .slice(1)
+      .reduce((sum, row) => sum + row.guvDepreciation, 0);
+    expect(totalDepreciation).toBeLessThanOrEqual(400000 + 1e-6);
+  });
+});
+
+describe("additional endowments over time (Zustiftungen)", () => {
+  it("applies gift tax and increases foundation capital from the endowment year onward", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "400000",
+        loanAmount: "0",
+        projectionYears: "10",
+      },
+      false,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const baseInput = createProjectionInput(
+      validation.input,
+      getRelationshipOption("children"), // 400k allowance, already used at year 0
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+    const baseResult = calculateProjection(baseInput);
+
+    const withEndowmentInput = createProjectionInput(
+      validation.input,
+      getRelationshipOption("children"),
+      false,
+      taxValidation.parsedSteps,
+      false,
+      false,
+      false,
+      false,
+      [],
+      false,
+      false,
+      1,
+      true,
+      [],
+      "linear",
+      [{ year: 5, amount: 100000, donor: 1 }],
+    );
+    const withEndowmentResult = calculateProjection(withEndowmentInput);
+
+    // Years 1-4 must be identical
+    expect(withEndowmentResult.rows[4].foundationWealth).toBeCloseTo(
+      baseResult.rows[4].foundationWealth,
+      2,
+    );
+
+    // Year 5: 100,000 taxable in bracket II (up to 300k: 11 % in Tax Class I) -> 11,000 gift tax, 89,000 net
+    expect(withEndowmentResult.rows[5].additionalEndowmentGross).toBe(100000);
+    expect(withEndowmentResult.rows[5].additionalEndowmentGiftTax).toBeCloseTo(11000, 2);
+    expect(withEndowmentResult.rows[5].additionalEndowmentNet).toBeCloseTo(89000, 2);
+    expect(withEndowmentResult.rows[5].foundationWealth).toBeGreaterThan(
+      baseResult.rows[5].foundationWealth + 85000,
+    );
+  });
+});
+
+describe("findOptimalLoanInterestRate", () => {
+  it("deterministically returns the rate within [minRate, maxRate] with highest total family wealth", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "400000",
+        loanAmount: "300000",
+        projectionYears: "20",
+      },
+      false,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+
+    const opt1 = findOptimalLoanInterestRate(input, {
+      minRate: 0.02,
+      maxRate: 0.05,
+      step: 0.001,
+    });
+    const opt2 = findOptimalLoanInterestRate(input, {
+      minRate: 0.02,
+      maxRate: 0.05,
+      step: 0.001,
+    });
+
+    expect(opt1.bestRate).toBeGreaterThanOrEqual(0.02);
+    expect(opt1.bestRate).toBeLessThanOrEqual(0.05);
+    expect(opt1.bestRate).toBe(opt2.bestRate);
+    expect(opt1.bestTotalWealth).toBe(opt2.bestTotalWealth);
+    for (const candidate of opt1.candidates) {
+      expect(opt1.bestTotalWealth).toBeGreaterThanOrEqual(candidate.totalWealth);
+    }
+  });
+});
+
+describe("accumulating against distributing ETF", () => {
+  it("taxes yearly distributions with partial exemption, reinvests net, and equals accumulating at 0 % yield", () => {
+    const acc = applyEtfYear({
+      cash: 0,
+      etfBalance: 100000,
+      etfContributions: 100000,
+      etfTaxedGains: 0,
+      returnRate: 0.07,
+      costRatio: 0,
+      basisInterestRate: 0.02,
+      taxRate: 0.25,
+      partialExemptionRate: 0.3,
+      saverAllowance: 1000,
+      distributionYield: 0,
+    });
+    const accDefault = applyEtfYear({
+      cash: 0,
+      etfBalance: 100000,
+      etfContributions: 100000,
+      etfTaxedGains: 0,
+      returnRate: 0.07,
+      costRatio: 0,
+      basisInterestRate: 0.02,
+      taxRate: 0.25,
+      partialExemptionRate: 0.3,
+      saverAllowance: 1000,
+    });
+    expect(acc.etfBalanceAfterTax).toBeCloseTo(accDefault.etfBalanceAfterTax, 6);
+    expect(acc.etfDistributionTax).toBe(0);
+
+    // 3 % distribution on 100,000 = 3,000 gross; 70 % taxable = 2,100; minus 1,000 allowance = 1,100
+    // tax = 1,100 * 25 % = 275; Vorabpauschale is 0 because distribution (3,000) > base yield (1,400)
+    const dist = applyEtfYear({
+      cash: 0,
+      etfBalance: 100000,
+      etfContributions: 100000,
+      etfTaxedGains: 0,
+      returnRate: 0.07,
+      costRatio: 0,
+      basisInterestRate: 0.02,
+      taxRate: 0.25,
+      partialExemptionRate: 0.3,
+      saverAllowance: 1000,
+      distributionYield: 0.03,
+    });
+    expect(dist.grossDistribution).toBeCloseTo(3000, 2);
+    expect(dist.etfDistributionTax).toBeCloseTo(275, 2);
+    expect(dist.vorabTax).toBe(0);
+    expect(dist.etfBalanceAfterTax).toBeCloseTo(107000 - 275, 2);
+    expect(dist.etfContributionsAfterInvestment).toBeCloseTo(100000 + (3000 - 275), 2);
+  });
+
+  it("compares final wealth between distributing and accumulating ETFs", () => {
+    const effective = getEffectiveFormValues(DEFAULT_FORM_VALUES, false, false);
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      false,
+      false,
+      false,
+      false,
+      [],
+      false,
+      false,
+      1,
+      true,
+      [],
+      "linear",
+      [],
+      0.025,
+    );
+    const comp = calculateDistributingVsAccumulatingComparison(input, {
+      compareType: "etfOnly",
+      includeRealEstate: false,
+    });
+    expect(comp.familyWealthDifference).toBe(comp.distFamilyWealth - comp.accFamilyWealth);
+    expect(comp.compareWealthDifference).toBe(comp.distCompareWealth - comp.accCompareWealth);
+  });
+});
+
+describe("calculateOptimalDistributionSplit", () => {
+  it("fills unused saver allowances first, splits remainder by ratio, and beats or matches equal split", () => {
+    const beneficiaries = [
+      { name: "Kind 1", allowance: 1000, ratio: 1 },
+      { name: "Kind 2", allowance: 1000, ratio: 1 },
+      { name: "Kind 3", allowance: 0, ratio: 1 },
+    ];
+    const split = calculateOptimalDistributionSplit({
+      totalGross: 2000,
+      beneficiaries,
+      taxRate: 0.25,
+    });
+
+    expect(split.allocations[0].gross).toBeCloseTo(1000, 2);
+    expect(split.allocations[1].gross).toBeCloseTo(1000, 2);
+    expect(split.allocations[2].gross).toBeCloseTo(0, 2);
+    expect(split.totalTax).toBe(0);
+    expect(split.totalTax).toBeLessThanOrEqual(split.equalSplitTax);
+    expect(split.taxSaving).toBeGreaterThan(0);
+
+    const largerSplit = calculateOptimalDistributionSplit({
+      totalGross: 5000,
+      beneficiaries,
+      taxRate: 0.25,
+    });
+    expect(largerSplit.allocations[0].gross).toBeCloseTo(2000, 2);
+    expect(largerSplit.allocations[1].gross).toBeCloseTo(2000, 2);
+    expect(largerSplit.allocations[2].gross).toBeCloseTo(1000, 2);
+    expect(largerSplit.totalTax).toBeLessThanOrEqual(largerSplit.equalSplitTax);
+  });
+});
+
+describe("Günstigerprüfung for beneficiaries (§ 32d Abs. 6 EStG)", () => {
+  it("uses lower personal tax rate (14 %) instead of flat tax and caps at flat tax when above 25 %", () => {
+    expect(
+      calculateEffectiveDestinatarTaxRate({
+        flatTaxRate: 0.26375,
+        personalTaxRate: 0.14,
+        useGuenstigerpruefung: true,
+      }),
+    ).toBeCloseTo(0.14, 6);
+
+    expect(
+      calculateEffectiveDestinatarTaxRate({
+        flatTaxRate: 0.26375,
+        personalTaxRate: 0.42,
+        useGuenstigerpruefung: true,
+      }),
+    ).toBeCloseTo(0.26375, 6);
+
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        annualDistribution: "11000",
+        destinatarCount: "1",
+        destinatarSaverAllowance: "1000",
+        destinatarTaxRate: "26.375",
+      },
+      false,
+      true,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+
+    const flatSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        false,
+      ),
+    );
+    const lowPersonalSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        false,
+        false,
+        false,
+        false,
+        [],
+        false,
+        false,
+        1,
+        true,
+        [],
+        "linear",
+        [],
+        0,
+        [],
+        true,
+        0.14,
+      ),
+    );
+    const highPersonalSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        false,
+        false,
+        false,
+        false,
+        [],
+        false,
+        false,
+        1,
+        true,
+        [],
+        "linear",
+        [],
+        0,
+        [],
+        true,
+        0.42,
+      ),
+    );
+
+    expect(lowPersonalSim.rows[1].distributionTax).toBeCloseTo(10000 * 0.14, 2);
+    expect(lowPersonalSim.rows[1].distributionTax).toBeLessThan(flatSim.rows[1].distributionTax);
+    expect(highPersonalSim.rows[1].distributionTax).toBeCloseTo(flatSim.rows[1].distributionTax, 2);
+  });
+});
+
+describe("10-year gift tax allowance renewal (§ 14 ErbStG)", () => {
+  it("aggregates two gifts 5 years apart and charges tax on the sum minus prior tax", () => {
+    const gifts = calculateGiftTaxWith10YearAggregation({
+      gifts: [
+        { year: 0, amount: 450000 },
+        { year: 5, amount: 100000 },
+      ],
+      allowance: 400000,
+      taxClass: "I",
+    });
+
+    // Year 0: 50,000 taxable @ 7 % = 3,500
+    expect(gifts[0].taxPaid).toBeCloseTo(3500, 2);
+    // Year 5: sum = 550,000 -> 150,000 taxable @ 11 % = 16,500 minus 3,500 = 13,000
+    expect(gifts[1].totalIn10YrWindow).toBe(550000);
+    expect(gifts[1].taxPaid).toBeCloseTo(13000, 2);
+  });
+
+  it("renews the full allowance when two gifts are 11 years apart", () => {
+    const gifts = calculateGiftTaxWith10YearAggregation({
+      gifts: [
+        { year: 0, amount: 400000 },
+        { year: 11, amount: 400000 },
+      ],
+      allowance: 400000,
+      taxClass: "I",
+    });
+
+    expect(gifts[0].taxPaid).toBe(0);
+    expect(gifts[1].totalIn10YrWindow).toBe(400000);
+    expect(gifts[1].taxPaid).toBe(0);
+
+    const plan = suggest10YearEndowmentPlan({
+      projectionYears: 30,
+      allowance: 400000,
+      donorCount: 1,
+    });
+    expect(plan).toEqual([
+      { year: 11, amount: 400000 },
+      { year: 22, amount: 400000 },
+    ]);
+  });
+});
+
+describe("acquisition-related production costs (§ 6 Abs. 1 Nr. 1a EStG)", () => {
+  it("moves 16 % maintenance in year 2 to the depreciation base", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        loanAmount: "0",
+        buildingValue: "200000",
+        landValue: "100000",
+        realEstateTaxRate: "0",
+        depreciationRate: "2",
+        projectionYears: "5",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+      false,
+      false,
+      false,
+      [{ year: 2, amount: 32000, type: "full", spreadYears: 1 }], // 16 % of 200,000
+    );
+    const result = calculateProjection(input);
+
+    expect(result.acquisitionMaintenanceExceeded).toBe(true);
+    expect(result.acquisitionMaintenanceExcessAmount).toBeCloseTo(2000, 2);
+    expect(result.rows[2].guvMaintenanceFullDeduction).toBe(0);
+    expect(result.rows[2].guvMaintenanceAfaAddition).toBeCloseTo(32000, 2);
+    expect(result.rows[2].guvDepreciation).toBeCloseTo((200000 + 32000) * 0.02, 2);
+    expect(result.rows[2].compareMaintenanceFullDeduction).toBe(0);
+    expect(result.rows[2].compareMaintenanceAfaAddition).toBeCloseTo(32000, 2);
+  });
+
+  it("keeps immediate deduction for 14 % maintenance in year 2", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        loanAmount: "0",
+        buildingValue: "200000",
+        landValue: "100000",
+        realEstateTaxRate: "0",
+        depreciationRate: "2",
+        projectionYears: "5",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+      false,
+      false,
+      false,
+      [{ year: 2, amount: 28000, type: "full", spreadYears: 1 }], // 14 % of 200,000
+    );
+    const result = calculateProjection(input);
+
+    expect(result.acquisitionMaintenanceExceeded).toBe(false);
+    expect(result.acquisitionMaintenanceExcessAmount).toBe(0);
+    expect(result.rows[2].guvMaintenanceFullDeduction).toBeCloseTo(28000, 2);
+    expect(result.rows[2].guvMaintenanceAfaAddition).toBe(0);
+    expect(result.rows[2].guvDepreciation).toBeCloseTo(200000 * 0.02, 2);
+  });
+});
+
+describe("direct shares in the foundation (§ 8b KStG / § 9 Nr. 2a GewStG)", () => {
+  it("applies 95 % exemption on capital gains and taxes dividends < 10 % fully", () => {
+    // Gain of 100,000 -> only 5,000 taxable @ 15.825 % = 791.25
+    const gainTax = calculateDirectShareTaxes({
+      dividendGross: 0,
+      capitalGainGross: 100000,
+      holdingPercent: 1,
+      gewerbesteuerRate: 0,
+    });
+    expect(gainTax.gainKst).toBeCloseTo(100000 * 0.05 * 0.15825, 2);
+
+    // Dividend of 10,000 from 5 % holding -> 100 % taxable for KSt AND GewSt
+    const smallHoldingDiv = calculateDirectShareTaxes({
+      dividendGross: 10000,
+      capitalGainGross: 0,
+      holdingPercent: 5,
+      gewerbesteuerRate: 0.14,
+    });
+    expect(smallHoldingDiv.dividendKst).toBeCloseTo(10000 * 0.15825, 2);
+    expect(smallHoldingDiv.dividendGewSt).toBeCloseTo(10000 * 0.14, 2);
+
+    // Dividend of 10,000 from 12 % holding -> 95 % exempt for KSt, 100 % taxable for GewSt (< 15 %)
+    const midHoldingDiv = calculateDirectShareTaxes({
+      dividendGross: 10000,
+      capitalGainGross: 0,
+      holdingPercent: 12,
+      gewerbesteuerRate: 0.14,
+    });
+    expect(midHoldingDiv.dividendKst).toBeCloseTo(10000 * 0.05 * 0.15825, 2);
+    expect(midHoldingDiv.dividendGewSt).toBeCloseTo(10000 * 0.14, 2);
+
+    // Dividend of 10,000 from 15 % holding -> 95 % exempt for both KSt and GewSt
+    const largeHoldingDiv = calculateDirectShareTaxes({
+      dividendGross: 10000,
+      capitalGainGross: 0,
+      holdingPercent: 15,
+      gewerbesteuerRate: 0.14,
+    });
+    expect(largeHoldingDiv.dividendKst).toBeCloseTo(10000 * 0.05 * 0.15825, 2);
+    expect(largeHoldingDiv.dividendGewSt).toBeCloseTo(10000 * 0.05 * 0.14, 2);
+  });
+});
+
+describe("calculateBestPropertySaleYear", () => {
+  it("computes wealth after sale for each year, finds best years, and applies 0 private tax after year 10", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        loanAmount: "0",
+        buildingValue: "300000",
+        landValue: "100000",
+        projectionYears: "15",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+    );
+    const result = calculateProjection(input);
+    const analysis = calculateBestPropertySaleYear(result);
+
+    expect(analysis).not.toBeNull();
+    expect(analysis.yearlySales).toHaveLength(15);
+    expect(analysis.yearlySales[9].isPrivateTaxFree).toBe(false); // Year 10
+    expect(analysis.yearlySales[10].isPrivateTaxFree).toBe(true); // Year 11
+    expect(analysis.yearlySales[10].privateSaleTax).toBe(0);
+    expect(analysis.bestFoundationYear.year).toBeGreaterThanOrEqual(1);
+    expect(analysis.bestPrivateYear.year).toBeGreaterThanOrEqual(11);
+  });
+});
+
+describe("Sonder-AfA for new rental housing (§ 7b EStG)", () => {
+  it("adds 5 % special depreciation for years 1 to 4, stops in year 5, and blocks buildings above 5,200 €/m²", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "1000000",
+        loanAmount: "0",
+        buildingValue: "450000", // 4,500 €/m² at 100 m² -> eligible, base capped at 4,000 €/m² = 400,000 €
+        landValue: "100000",
+        realEstateTaxRate: "0",
+        depreciationRate: "3",
+        projectionYears: "6",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+      false,
+      false,
+      false,
+      [],
+      false,
+      false,
+      1,
+      true,
+      [],
+      "linear",
+      [],
+      0,
+      [],
+      false,
+      null,
+      null,
+      { enabled: true, livingAreaSqm: 100 },
+    );
+    const result = calculateProjection(input);
+
+    // Normal AfA = 450,000 * 3% = 13,500; Sonder-AfA = 400,000 * 5% = 20,000 -> total 33,500 in years 1..4
+    for (let y = 1; y <= 4; y += 1) {
+      expect(result.rows[y].guvDepreciation).toBeCloseTo(33500, 2);
+    }
+    // Year 5: only normal AfA = 13,500
+    expect(result.rows[5].guvDepreciation).toBeCloseTo(13500, 2);
+
+    // Above 5,200 €/m² cost limit -> 0 Sonder-AfA
+    expect(
+      calculateSonderAfa7b({
+        enabled: true,
+        livingAreaSqm: 100,
+        buildingValue: 530000, // 5,300 €/m² > 5,200 €/m²
+        ownershipYear: 1,
+        remainingValue: 530000,
+      }),
+    ).toBe(0);
+  });
+});
+
+describe("findBreakEvenGoalSeek", () => {
+  it("finds minimum initialCapital for break-even in targetYear and returns not found when unreachable", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        loanAmount: "0",
+        annualAdminCost: "1000",
+        foundationSetupCost: "2000",
+        etfReturnRate: "8",
+        projectionYears: "25",
+      },
+      false,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption("children"),
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+
+    const seek = findBreakEvenGoalSeek(input, {
+      targetYear: 25,
+      parameter: "initialCapital",
+      compareType: "etfOnly",
+      includeRealEstate: false,
+      minValue: 50_000,
+      maxValue: 400_000,
+    });
+    expect(seek.found).toBe(true);
+    expect(seek.value).toBeGreaterThan(50_000);
+    expect(seek.value).toBeLessThanOrEqual(400_000);
+
+    // Found value achieves break-even in year 25, whereas 1 % lower does not
+    const atFound = calculateProjection({ ...input, initialCapital: seek.value });
+    expect(atFound.rows[25].foundationWealth + atFound.rows[25].personAssetPosition).toBeGreaterThanOrEqual(
+      atFound.rows[25].etfOnlyWealth - 1e-2,
+    );
+
+    const belowFound = calculateProjection({ ...input, initialCapital: seek.value * 0.99 });
+    expect(belowFound.rows[25].foundationWealth + belowFound.rows[25].personAssetPosition).toBeLessThan(
+      belowFound.rows[25].etfOnlyWealth,
+    );
+
+    // Impossible range returns found: false
+    const unreachable = findBreakEvenGoalSeek(input, {
+      targetYear: 1,
+      parameter: "initialCapital",
+      compareType: "etfOnly",
+      includeRealEstate: false,
+      minValue: 10_000,
+      maxValue: 50_000,
+    });
+    expect(unreachable.found).toBe(false);
+    expect(unreachable.value).toBeNull();
   });
 });

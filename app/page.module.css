@@ -793,3 +793,56 @@
   cursor: pointer;
   padding: 0 4px;
 }
+
+.taxBarList {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 12px;
+}
+
+.taxBarRow {
+  display: grid;
+  gap: 6px;
+}
+
+.taxBarHeader {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
+}
+
+.taxBarTrack {
+  display: flex;
+  height: 22px;
+  width: 100%;
+  background: var(--border, #e2e8f0);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.taxBarSegment {
+  height: 100%;
+  transition: width 0.2s ease;
+}
+
+.taxLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 16px;
+  font-size: 0.85rem;
+}
+
+.taxLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.taxLegendSwatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+  flex-shrink: 0;
+}

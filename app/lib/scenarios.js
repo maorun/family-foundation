@@ -57,6 +57,49 @@ export function normalizeConfig(rawConfig = {}) {
     lenderIsTenant: Boolean(safeConfig.lenderIsTenant ?? false),
     tenantRentFromExternalFunds: Boolean(safeConfig.tenantRentFromExternalFunds ?? false),
     founderPaysSetupCost: Boolean(safeConfig.founderPaysSetupCost ?? false),
+    depreciationMethod: safeConfig.depreciationMethod === "degressive" ? "degressive" : "linear",
+    etfType: safeConfig.etfType === "distributing" ? "distributing" : "accumulating",
+    etfDistributionYield:
+      safeConfig.etfDistributionYield !== undefined ? String(safeConfig.etfDistributionYield) : "2",
+    useCustomDistributionSplit: Boolean(safeConfig.useCustomDistributionSplit ?? false),
+    destinatarUseGuenstigerpruefung: Boolean(safeConfig.destinatarUseGuenstigerpruefung ?? false),
+    destinatarPersonalTaxRate:
+      safeConfig.destinatarPersonalTaxRate !== undefined
+        ? String(safeConfig.destinatarPersonalTaxRate)
+        : "14",
+    includeDirectShares: Boolean(safeConfig.includeDirectShares ?? false),
+    directShareAmount:
+      safeConfig.directShareAmount !== undefined ? String(safeConfig.directShareAmount) : "100000",
+    directShareDividendYield:
+      safeConfig.directShareDividendYield !== undefined
+        ? String(safeConfig.directShareDividendYield)
+        : "3",
+    directSharePriceGrowth:
+      safeConfig.directSharePriceGrowth !== undefined
+        ? String(safeConfig.directSharePriceGrowth)
+        : "5",
+    directShareHoldingPercent:
+      safeConfig.directShareHoldingPercent !== undefined
+        ? String(safeConfig.directShareHoldingPercent)
+        : "10",
+    includeSonderAfa7b: Boolean(safeConfig.includeSonderAfa7b ?? false),
+    livingAreaSqm:
+      safeConfig.livingAreaSqm !== undefined ? String(safeConfig.livingAreaSqm) : "100",
+    destinatarProfiles: Array.isArray(safeConfig.destinatarProfiles)
+      ? safeConfig.destinatarProfiles.map((p, idx) => ({
+          name: typeof p?.name === "string" ? p.name : `Destinatär ${idx + 1}`,
+          allowance: String(p?.allowance ?? "1000"),
+          ratio: String(p?.ratio ?? "1"),
+          personalTaxRate: p?.personalTaxRate !== undefined ? String(p.personalTaxRate) : "",
+        }))
+      : [],
+    additionalEndowments: Array.isArray(safeConfig.additionalEndowments)
+      ? safeConfig.additionalEndowments.map((item) => ({
+          year: String(item?.year ?? "5"),
+          amount: String(item?.amount ?? "50000"),
+          donor: Number(item?.donor) === 2 ? 2 : 1,
+        }))
+      : [],
     maintenanceEvents,
   };
 }

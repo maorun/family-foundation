@@ -14,11 +14,14 @@ import {
   DEFAULT_PERSONAL_TAX_STEPS,
   DEFAULT_RELATIONSHIP_ID,
   DEFAULT_RESULT,
+  DEGRESSIVE_AFA_RATE,
+  DEPRECIATION_METHOD_OPTIONS,
   DISTRIBUTION_FIELD_IDS,
   ERBERSATZ_CHILD_ALLOWANCE,
   ERBERSATZ_CHILDREN,
   ERBERSATZ_CYCLE_YEARS,
   ERBERSATZ_TAX_CLASS,
+  ETF_TYPE_OPTIONS,
   FIELD_DEFINITIONS,
   FOUNDATION_PRESETS,
   KST_COMBINED_RATE,
@@ -27,11 +30,18 @@ import {
   SOLZ_ON_KST,
   adjustForInflation,
   calculateAbgeltungsteuerWithChurchTax,
+  calculateBestPropertySaleYear,
   calculateBreakEvenYear,
+  calculateDistributingVsAccumulatingComparison,
+  calculateOptimalDistributionSplit,
   calculateProjection,
   calculateSensitivityMatrix2D,
+  calculateStructureCostVsTaxSavings,
+  calculateTaxBreakdown,
   createProjectionInput,
   createSvgLinePath,
+  findBreakEvenGoalSeek,
+  findOptimalLoanInterestRate,
   formatCurrency,
   formatDecimalAsPercent,
   formatPercent,
@@ -39,6 +49,9 @@ import {
   getRelationshipOption,
   parseNumber,
   parseQueryParams,
+  suggest10YearEndowmentPlan,
+  validateAdditionalEndowments,
+  validateDestinatarProfiles,
   validateFormValues,
   validateLoanInterestSteps,
   validateMaintenanceEvents,
@@ -61,6 +74,7 @@ import ScenarioManager from "./components/ScenarioManager";
 import SensitivityPanel from "./components/SensitivityPanel";
 import StickyFooter from "./components/StickyFooter";
 import SummaryCardsSection from "./components/SummaryCardsSection";
+import TaxBreakdownPanel from "./components/TaxBreakdownPanel";
 import WealthChartPanel from "./components/WealthChartPanel";
 
 // v2 stores a versioned payload: { version, current, scenarios }.
@@ -76,6 +90,10 @@ function calculateResultFromConfig(config) {
   const taxValidation = validatePersonalTaxSteps(normalized.personalTaxSteps);
   const loanInterestValidation = validateLoanInterestSteps(normalized.loanInterestSteps);
   const maintenanceValidation = validateMaintenanceEvents(normalized.maintenanceEvents);
+  const endowmentsValidation = validateAdditionalEndowments(normalized.additionalEndowments);
+  const destinatarValidation = normalized.useCustomDistributionSplit
+    ? validateDestinatarProfiles(normalized.destinatarProfiles)
+    : { parsedProfiles: [] };
   const relationship = getRelationshipOption(normalized.relationshipId);
   if (!validation.input || !taxValidation.parsedSteps || !loanInterestValidation.parsedSteps) {
     return DEFAULT_RESULT;
@@ -96,6 +114,31 @@ function calculateResultFromConfig(config) {
       normalized.donorCount,
       normalized.erbersatzInstallment,
       loanInterestValidation.parsedSteps,
+      normalized.depreciationMethod,
+      endowmentsValidation.parsedEndowments,
+      normalized.etfType === "distributing"
+        ? Math.max(0, parseNumber(normalized.etfDistributionYield) ?? 0) / 100
+        : 0,
+      destinatarValidation.parsedProfiles,
+      normalized.destinatarUseGuenstigerpruefung,
+      normalized.destinatarUseGuenstigerpruefung
+        ? Math.max(0, parseNumber(normalized.destinatarPersonalTaxRate) ?? 0) / 100
+        : null,
+      normalized.includeDirectShares
+        ? {
+            enabled: true,
+            initialAmount: Math.max(0, parseNumber(normalized.directShareAmount) ?? 0),
+            dividendYield: Math.max(0, parseNumber(normalized.directShareDividendYield) ?? 0) / 100,
+            priceGrowthRate: Math.max(0, parseNumber(normalized.directSharePriceGrowth) ?? 0) / 100,
+            holdingPercent: Math.max(0, parseNumber(normalized.directShareHoldingPercent) ?? 0),
+          }
+        : null,
+      normalized.includeSonderAfa7b
+        ? {
+            enabled: true,
+            livingAreaSqm: Math.max(0, parseNumber(normalized.livingAreaSqm) ?? 0),
+          }
+        : null,
     ),
   );
 }
@@ -122,6 +165,21 @@ function toScenarioConfig(state) {
     lenderIsTenant: state.lenderIsTenant,
     tenantRentFromExternalFunds: state.tenantRentFromExternalFunds,
     founderPaysSetupCost: state.founderPaysSetupCost,
+    depreciationMethod: state.depreciationMethod,
+    etfType: state.etfType,
+    etfDistributionYield: state.etfDistributionYield,
+    useCustomDistributionSplit: state.useCustomDistributionSplit,
+    destinatarUseGuenstigerpruefung: state.destinatarUseGuenstigerpruefung,
+    destinatarPersonalTaxRate: state.destinatarPersonalTaxRate,
+    includeDirectShares: state.includeDirectShares,
+    directShareAmount: state.directShareAmount,
+    directShareDividendYield: state.directShareDividendYield,
+    directSharePriceGrowth: state.directSharePriceGrowth,
+    directShareHoldingPercent: state.directShareHoldingPercent,
+    includeSonderAfa7b: state.includeSonderAfa7b,
+    livingAreaSqm: state.livingAreaSqm,
+    destinatarProfiles: state.destinatarProfiles,
+    additionalEndowments: state.additionalEndowments,
     maintenanceEvents: state.maintenanceEvents,
   };
 }
@@ -296,6 +354,21 @@ export default function Home() {
       lenderIsTenant,
       tenantRentFromExternalFunds,
       founderPaysSetupCost,
+      depreciationMethod,
+      etfType,
+      etfDistributionYield,
+      useCustomDistributionSplit,
+      destinatarUseGuenstigerpruefung,
+      destinatarPersonalTaxRate,
+      includeDirectShares,
+      directShareAmount,
+      directShareDividendYield,
+      directSharePriceGrowth,
+      directShareHoldingPercent,
+      includeSonderAfa7b,
+      livingAreaSqm,
+      destinatarProfiles,
+      additionalEndowments,
       maintenanceEvents,
       scenarios,
       scenarioNameInput,
@@ -324,6 +397,24 @@ export default function Home() {
     lenderIsTenant: false,
     tenantRentFromExternalFunds: false,
     founderPaysSetupCost: false,
+    depreciationMethod: "linear",
+    etfType: "accumulating",
+    etfDistributionYield: "2",
+    useCustomDistributionSplit: false,
+    destinatarUseGuenstigerpruefung: false,
+    destinatarPersonalTaxRate: "14",
+    includeDirectShares: false,
+    directShareAmount: "100000",
+    directShareDividendYield: "3",
+    directSharePriceGrowth: "5",
+    directShareHoldingPercent: "10",
+    includeSonderAfa7b: false,
+    livingAreaSqm: "100",
+    destinatarProfiles: [
+      { name: "Destinatär 1", allowance: "1000", ratio: "1", personalTaxRate: "" },
+      { name: "Destinatär 2", allowance: "1000", ratio: "1", personalTaxRate: "" },
+    ],
+    additionalEndowments: [],
     maintenanceEvents: [],
     scenarios: [],
     scenarioNameInput: "",
@@ -332,6 +423,10 @@ export default function Home() {
   });
 
   const [importBannerVisible, setImportBannerVisible] = useState(false);
+  const [loanOptMinRate, setLoanOptMinRate] = useState("2.0");
+  const [loanOptMaxRate, setLoanOptMaxRate] = useState("6.0");
+  const [goalSeekParam, setGoalSeekParam] = useState("initialCapital");
+  const [goalSeekYear, setGoalSeekYear] = useState("15");
 
   // Local state for the property value slider UI
   const [propertyTotalStr, setPropertyTotalStr] = useState(() => {
@@ -476,6 +571,21 @@ export default function Home() {
               lenderIsTenant,
               tenantRentFromExternalFunds,
               founderPaysSetupCost,
+              depreciationMethod,
+              etfType,
+              etfDistributionYield,
+              useCustomDistributionSplit,
+              destinatarUseGuenstigerpruefung,
+              destinatarPersonalTaxRate,
+              includeDirectShares,
+              directShareAmount,
+              directShareDividendYield,
+              directSharePriceGrowth,
+              directShareHoldingPercent,
+              includeSonderAfa7b,
+              livingAreaSqm,
+              destinatarProfiles,
+              additionalEndowments,
               maintenanceEvents,
             },
             scenarios,
@@ -507,6 +617,21 @@ export default function Home() {
     lenderIsTenant,
     tenantRentFromExternalFunds,
     founderPaysSetupCost,
+    depreciationMethod,
+    etfType,
+    etfDistributionYield,
+    useCustomDistributionSplit,
+    destinatarUseGuenstigerpruefung,
+    destinatarPersonalTaxRate,
+    includeDirectShares,
+    directShareAmount,
+    directShareDividendYield,
+    directSharePriceGrowth,
+    directShareHoldingPercent,
+    includeSonderAfa7b,
+    livingAreaSqm,
+    destinatarProfiles,
+    additionalEndowments,
     maintenanceEvents,
     scenarios,
   ]);
@@ -645,9 +770,12 @@ export default function Home() {
       realEstateOnly: true,
     },
     {
-      title: "AfA p.a.",
+      title: result.input.depreciationMethod === "degressive" ? "AfA (Jahr 1)" : "AfA p.a.",
       value: formatCurrency(result.annualDepreciationBase),
-      detail: `${formatPercent(result.input.depreciationRate * 100)} auf ${formatCurrency(result.depreciableBuildingBase)}${result.deferredPurchase && result.purchaseYear !== null ? ` (ab Jahr ${result.purchaseYear})` : ""}`,
+      detail:
+        result.input.depreciationMethod === "degressive"
+          ? `${formatPercent(DEGRESSIVE_AFA_RATE * 100)} degressiv (§ 7 Abs. 5a EStG) auf ${formatCurrency(result.depreciableBuildingBase)}${result.deferredPurchase && result.purchaseYear !== null ? ` (ab Jahr ${result.purchaseYear})` : ""}`
+          : `${formatPercent(result.input.depreciationRate * 100)} auf ${formatCurrency(result.depreciableBuildingBase)}${result.deferredPurchase && result.purchaseYear !== null ? ` (ab Jahr ${result.purchaseYear})` : ""}`,
       realEstateOnly: true,
     },
     {
@@ -722,6 +850,24 @@ export default function Home() {
         ? `Stiftung + Privatperson überholen ${compareScenarioLabel} ab Jahr ${breakEvenMatch.year}`
         : `Innerhalb von ${result.input.projectionYears} Jahren kein Break-Even`,
     },
+    (() => {
+      const structureCostAnalysis = calculateStructureCostVsTaxSavings(result, {
+        compareType,
+        includeRealEstate,
+      });
+      const returnText =
+        structureCostAnalysis.returnOnCost !== null
+          ? ` (Rendite ${structureCostAnalysis.returnOnCost >= 0 ? "+" : "−"}${formatPercent(Math.abs(structureCostAnalysis.returnOnCost) * 100)})`
+          : "";
+      return {
+        title: "Strukturkosten vs. Steuerersparnis",
+        value:
+          structureCostAnalysis.paybackYear !== null
+            ? `Amortisation Jahr ${structureCostAnalysis.paybackYear}`
+            : "Keine Amortisation",
+        detail: `Strukturkosten ${formatCurrency(structureCostAnalysis.finalStructureCost)} vs. Steuerersparnis ${formatCurrency(structureCostAnalysis.finalTaxSaving)}${returnText}`,
+      };
+    })(),
   ].filter((card) => (!card.realEstateOnly || includeRealEstate) && (!card.loanOnly || result.input.loanAmount > 0));
 
   const sensitivityScenarios = useMemo(() => {
@@ -1343,9 +1489,193 @@ export default function Home() {
                 currentState.donorCount,
                 currentState.erbersatzInstallment,
                 validateLoanInterestSteps(currentState.loanInterestSteps).parsedSteps ?? [],
+                currentState.depreciationMethod,
               ),
             )
           : currentState.result,
+      };
+    });
+  }
+
+  function handleDepreciationMethodChange(nextMethod) {
+    setState((currentState) => {
+      const nextDepreciationMethod = nextMethod === "degressive" ? "degressive" : "linear";
+      const nextState = { ...currentState, depreciationMethod: nextDepreciationMethod };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleEtfTypeChange(nextType) {
+    setState((currentState) => {
+      const etfTypeValue = nextType === "distributing" ? "distributing" : "accumulating";
+      const nextState = { ...currentState, etfType: etfTypeValue };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleEtfDistributionYieldChange(nextYield) {
+    setState((currentState) => {
+      const nextState = { ...currentState, etfDistributionYield: nextYield };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleCustomDistributionSplitToggle(checked) {
+    setState((currentState) => {
+      const nextState = { ...currentState, useCustomDistributionSplit: checked };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleDestinatarGuenstigerpruefungToggle(checked) {
+    setState((currentState) => {
+      const nextState = { ...currentState, destinatarUseGuenstigerpruefung: checked };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleDestinatarPersonalTaxRateChange(value) {
+    setState((currentState) => {
+      const nextState = { ...currentState, destinatarPersonalTaxRate: value };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleDirectSharesToggle(checked) {
+    setState((currentState) => {
+      const nextState = { ...currentState, includeDirectShares: checked };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleDirectShareFieldChange(field, value) {
+    setState((currentState) => {
+      const nextState = { ...currentState, [field]: value };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleSonderAfa7bToggle(checked) {
+    setState((currentState) => {
+      const nextState = { ...currentState, includeSonderAfa7b: checked };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleLivingAreaChange(value) {
+    setState((currentState) => {
+      const nextState = { ...currentState, livingAreaSqm: value };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleAddDestinatarProfile() {
+    setState((currentState) => {
+      const nextProfiles = [
+        ...currentState.destinatarProfiles,
+        {
+          name: `Destinatär ${currentState.destinatarProfiles.length + 1}`,
+          allowance: "1000",
+          ratio: "1",
+          personalTaxRate: "",
+        },
+      ];
+      const nextState = { ...currentState, destinatarProfiles: nextProfiles };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleDestinatarProfileChange(index, field, value) {
+    setState((currentState) => {
+      const nextProfiles = currentState.destinatarProfiles.map((p, i) =>
+        i === index ? { ...p, [field]: value } : p,
+      );
+      const nextState = { ...currentState, destinatarProfiles: nextProfiles };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleRemoveDestinatarProfile(index) {
+    setState((currentState) => {
+      const nextProfiles = currentState.destinatarProfiles.filter((_, i) => i !== index);
+      const nextState = { ...currentState, destinatarProfiles: nextProfiles };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleAddAdditionalEndowment() {
+    setState((currentState) => {
+      const nextEndowments = [
+        ...currentState.additionalEndowments,
+        { year: "5", amount: "50000", donor: 1 },
+      ];
+      const nextState = { ...currentState, additionalEndowments: nextEndowments };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleAdditionalEndowmentChange(index, field, value) {
+    setState((currentState) => {
+      const nextEndowments = currentState.additionalEndowments.map((item, i) =>
+        i === index ? { ...item, [field]: field === "donor" ? Number(value) : value } : item,
+      );
+      const nextState = { ...currentState, additionalEndowments: nextEndowments };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleRemoveAdditionalEndowment(index) {
+    setState((currentState) => {
+      const nextEndowments = currentState.additionalEndowments.filter((_, i) => i !== index);
+      const nextState = { ...currentState, additionalEndowments: nextEndowments };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
       };
     });
   }
@@ -1970,6 +2300,7 @@ export default function Home() {
         lenderIsTenant,
         tenantRentFromExternalFunds,
         founderPaysSetupCost,
+        depreciationMethod,
         maintenanceEvents,
       }),
     );
@@ -2085,6 +2416,12 @@ export default function Home() {
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
+  const taxBreakdown = calculateTaxBreakdown(result, {
+    compareType,
+    includeRealEstate,
+    churchTaxRate: churchTaxRate / 100,
+  });
+
   function handleExportCsv() {
     const effectiveValues = getEffectiveFormValues(formValues, includeRealEstate);
     const assumptions = [
@@ -2095,6 +2432,7 @@ export default function Home() {
     const csvContent = buildProjectionCsv(result.rows, {
       includeAssumptions: includeCsvAssumptions,
       assumptions,
+      taxBreakdown,
     });
     downloadCsvContent(csvContent, "familienstiftung-vermoegensverlauf.csv");
   }
@@ -2208,6 +2546,113 @@ export default function Home() {
               Zwei gleichberechtigte Stifter (z. B. beide Elternteile – Freibetrag &amp; Stufentarif je Stifter)
             </label>
           </div>
+          <div className={styles.taxStepsSection}>
+            <div className={styles.taxStepsHeader}>
+              <span className={styles.fieldLabel}>Weitere Zustiftungen (optional)</span>
+              <button
+                type="button"
+                onClick={handleAddAdditionalEndowment}
+                className={styles.addStepButton}
+              >
+                + Zustiftung hinzufügen
+              </button>
+            </div>
+            {(() => {
+              const rel = getRelationshipOption(relationshipId);
+              const plan = suggest10YearEndowmentPlan({
+                projectionYears: result.input.projectionYears,
+                allowance: rel.giftTaxAllowance,
+                donorCount,
+              });
+              if (plan.length === 0) return null;
+              return (
+                <p className={styles.hint}>
+                  Tipp (§ 14 ErbStG): Nach 10 Jahren erneuert sich der Freibetrag ({formatCurrency(rel.giftTaxAllowance * donorCount)}). Mögliche steuerfreie Termine:{" "}
+                  {plan.map((p) => `Jahr ${p.year}`).join(", ")}.{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextEndowments = plan.flatMap((p) =>
+                        donorCount === 2
+                          ? [
+                              { year: String(p.year), amount: String(rel.giftTaxAllowance), donor: 1 },
+                              { year: String(p.year), amount: String(rel.giftTaxAllowance), donor: 2 },
+                            ]
+                          : [{ year: String(p.year), amount: String(rel.giftTaxAllowance), donor: 1 }],
+                      );
+                      setState((currentState) => {
+                        const nextState = { ...currentState, additionalEndowments: nextEndowments };
+                        return {
+                          ...nextState,
+                          result: calculateResultFromConfig(toScenarioConfig(nextState)),
+                        };
+                      });
+                    }}
+                    className={styles.bundeslandButton}
+                  >
+                    10-Jahres-Plan übernehmen
+                  </button>
+                </p>
+              );
+            })()}
+            {additionalEndowments.map((item, index) => (
+              <div key={index} className={styles.taxStepRow}>
+                <div className={styles.taxStepFields}>
+                  <label htmlFor={`endowYear_${index}`} className={styles.taxStepLabel}>
+                    Jahr
+                  </label>
+                  <input
+                    id={`endowYear_${index}`}
+                    type="number"
+                    min="1"
+                    max="50"
+                    step="1"
+                    value={item.year}
+                    onChange={(event) =>
+                      handleAdditionalEndowmentChange(index, "year", event.target.value)
+                    }
+                    className={styles.taxStepInput}
+                  />
+                  <label htmlFor={`endowAmount_${index}`} className={styles.taxStepLabel}>
+                    Betrag (€)
+                  </label>
+                  <input
+                    id={`endowAmount_${index}`}
+                    type="number"
+                    min="1"
+                    step="1000"
+                    value={item.amount}
+                    onChange={(event) =>
+                      handleAdditionalEndowmentChange(index, "amount", event.target.value)
+                    }
+                    className={styles.taxStepInput}
+                  />
+                  <label htmlFor={`endowDonor_${index}`} className={styles.taxStepLabel}>
+                    Stifter
+                  </label>
+                  <select
+                    id={`endowDonor_${index}`}
+                    value={item.donor}
+                    onChange={(event) =>
+                      handleAdditionalEndowmentChange(index, "donor", event.target.value)
+                    }
+                    className={styles.taxStepInput}
+                  >
+                    <option value={1}>Stifter 1</option>
+                    <option value={2}>Stifter 2</option>
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveAdditionalEndowment(index)}
+                  className={styles.removeStepButton}
+                  aria-label={`Zustiftung ${index + 1} entfernen`}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
           <div className={styles.checkboxRow}>
             <input
               id="erbersatzInstallment"
@@ -2235,6 +2680,148 @@ export default function Home() {
               <option value={9}>9 % (übrige Bundesländer → 27,995 %)</option>
             </select>
           </div>
+          <div className={styles.fieldGroup}>
+            <label htmlFor="etfType" className={styles.fieldLabel}>
+              ETF-Ertragsverwendung (Thesaurierend vs. Ausschüttend)
+            </label>
+            <select
+              id="etfType"
+              value={etfType}
+              onChange={(event) => handleEtfTypeChange(event.target.value)}
+              className={styles.fieldInput}
+            >
+              {ETF_TYPE_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {etfType === "distributing" && (() => {
+            const etfComp = calculateDistributingVsAccumulatingComparison(result.input, {
+              compareType,
+              includeRealEstate,
+            });
+            return (
+              <div className={styles.fieldGroup}>
+                <label htmlFor="etfDistributionYield" className={styles.fieldLabel}>
+                  Ausschüttungsrendite p.a. (%)
+                </label>
+                <input
+                  id="etfDistributionYield"
+                  type="number"
+                  min="0"
+                  max="20"
+                  step="0.1"
+                  value={etfDistributionYield}
+                  onChange={(event) => handleEtfDistributionYieldChange(event.target.value)}
+                  className={styles.fieldInput}
+                />
+                <p className={styles.hint}>
+                  Endvermögen-Differenz (Ausschüttend vs. Thesaurierend, Jahr {result.input.projectionYears}):{" "}
+                  <strong>
+                    Familie {etfComp.familyWealthDifference >= 0 ? "+" : "−"}
+                    {formatCurrency(Math.abs(etfComp.familyWealthDifference))}
+                  </strong>
+                  {" | "}
+                  <strong>
+                    Vergleich {etfComp.compareWealthDifference >= 0 ? "+" : "−"}
+                    {formatCurrency(Math.abs(etfComp.compareWealthDifference))}
+                  </strong>
+                </p>
+              </div>
+            );
+          })()}
+          <div className={styles.checkboxRow}>
+            <input
+              id="includeDirectShares"
+              type="checkbox"
+              checked={includeDirectShares}
+              onChange={(event) => handleDirectSharesToggle(event.target.checked)}
+              className={styles.checkbox}
+            />
+            <label htmlFor="includeDirectShares" className={styles.checkboxLabel}>
+              Direktaktien in der Stiftung (§ 8b KStG: 95 % Steuerbefreiung auf Veräußerungsgewinne &amp; Beteiligungen ≥ 10 %)
+            </label>
+          </div>
+          {includeDirectShares && (
+            <div className={styles.realEstateFields}>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="directShareAmount" className={styles.fieldLabel}>
+                    Anlagebetrag Direktaktien (€)
+                  </label>
+                  <input
+                    id="directShareAmount"
+                    type="number"
+                    min="0"
+                    step="5000"
+                    value={directShareAmount}
+                    onChange={(event) =>
+                      handleDirectShareFieldChange("directShareAmount", event.target.value)
+                    }
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="directShareDividendYield" className={styles.fieldLabel}>
+                    Dividendenrendite p.a. (%)
+                  </label>
+                  <input
+                    id="directShareDividendYield"
+                    type="number"
+                    min="0"
+                    max="30"
+                    step="0.1"
+                    value={directShareDividendYield}
+                    onChange={(event) =>
+                      handleDirectShareFieldChange("directShareDividendYield", event.target.value)
+                    }
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="directSharePriceGrowth" className={styles.fieldLabel}>
+                    Kurssteigerung p.a. (%)
+                  </label>
+                  <input
+                    id="directSharePriceGrowth"
+                    type="number"
+                    min="0"
+                    max="30"
+                    step="0.1"
+                    value={directSharePriceGrowth}
+                    onChange={(event) =>
+                      handleDirectShareFieldChange("directSharePriceGrowth", event.target.value)
+                    }
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="directShareHoldingPercent" className={styles.fieldLabel}>
+                    Beteiligungsquote (%)
+                  </label>
+                  <input
+                    id="directShareHoldingPercent"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={directShareHoldingPercent}
+                    onChange={(event) =>
+                      handleDirectShareFieldChange("directShareHoldingPercent", event.target.value)
+                    }
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <p className={styles.hint}>
+                § 8b KStG: Veräußerungsgewinne sind zu 95 % steuerfrei; Dividenden sind ab 10 %
+                Beteiligung zu 95 % KSt-befreit (darunter 100 % KSt-pflichtig). Gewerbesteuerliche
+                Hinzurechnung gilt bei Beteiligungen unter 15 % (§ 9 Nr. 2a GewStG).
+              </p>
+            </div>
+          )}
           <div className={styles.checkboxRow}>
             <input
               id="includeRealEstate"
@@ -2365,6 +2952,62 @@ export default function Home() {
                         ))}
                       </select>
                     </div>
+                    <div className={styles.bundeslandRow}>
+                      <label htmlFor="depreciationMethod" className={styles.fieldLabel}>
+                        AfA-Methode (§ 7 EStG)
+                      </label>
+                      <select
+                        id="depreciationMethod"
+                        value={depreciationMethod}
+                        onChange={(event) => handleDepreciationMethodChange(event.target.value)}
+                        className={styles.fieldInput}
+                      >
+                        {DEPRECIATION_METHOD_OPTIONS.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className={styles.checkboxRow}>
+                      <input
+                        id="includeSonderAfa7b"
+                        type="checkbox"
+                        checked={includeSonderAfa7b}
+                        onChange={(event) => handleSonderAfa7bToggle(event.target.checked)}
+                        className={styles.checkbox}
+                      />
+                      <label htmlFor="includeSonderAfa7b" className={styles.checkboxLabel}>
+                        Sonder-AfA Mietwohnungsneubau (§ 7b EStG: 5 % p.a. für 4 Jahre)
+                      </label>
+                    </div>
+                    {includeSonderAfa7b && (() => {
+                      const sqm = Math.max(0, parseNumber(livingAreaSqm) ?? 0);
+                      const costPerSqm = sqm > 0 ? result.input.buildingValue / sqm : 0;
+                      const exceedsLimit = sqm > 0 && costPerSqm > 5200;
+                      return (
+                        <div className={styles.fieldGroup}>
+                          <label htmlFor="livingAreaSqm" className={styles.fieldLabel}>
+                            Wohnfläche (m²)
+                          </label>
+                          <input
+                            id="livingAreaSqm"
+                            type="number"
+                            min="1"
+                            step="5"
+                            value={livingAreaSqm}
+                            onChange={(event) => handleLivingAreaChange(event.target.value)}
+                            className={styles.fieldInput}
+                          />
+                          {exceedsLimit && (
+                            <p className={styles.validationMessage}>
+                              Hinweis (§ 7b EStG): Baukosten {formatCurrency(costPerSqm)}/m² überschreiten
+                              die Obergrenze von 5.200 €/m² — keine Sonder-AfA möglich.
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {/* Gesamter Immobilienwert + Slider */}
                     <div className={styles.propertyValueSection}>
                       <h3 className={styles.inputSectionTitle}>Immobilienwert</h3>
@@ -2437,6 +3080,164 @@ export default function Home() {
                     <div className={styles.grid}>
                       {distributionFields.map(renderField)}
                     </div>
+                    <div className={styles.checkboxRow}>
+                      <input
+                        id="destinatarUseGuenstigerpruefung"
+                        type="checkbox"
+                        checked={destinatarUseGuenstigerpruefung}
+                        onChange={(event) =>
+                          handleDestinatarGuenstigerpruefungToggle(event.target.checked)
+                        }
+                        className={styles.checkbox}
+                      />
+                      <label htmlFor="destinatarUseGuenstigerpruefung" className={styles.checkboxLabel}>
+                        Günstigerprüfung (§ 32d Abs. 6 EStG) anwenden (niedrigerer persönlicher Steuersatz statt Abgeltungsteuer)
+                      </label>
+                    </div>
+                    {destinatarUseGuenstigerpruefung && !useCustomDistributionSplit && (
+                      <div className={styles.fieldGroup}>
+                        <label htmlFor="destinatarPersonalTaxRate" className={styles.fieldLabel}>
+                          Persönlicher Steuersatz der Destinatäre (%)
+                        </label>
+                        <input
+                          id="destinatarPersonalTaxRate"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={destinatarPersonalTaxRate}
+                          onChange={(event) =>
+                            handleDestinatarPersonalTaxRateChange(event.target.value)
+                          }
+                          className={styles.fieldInput}
+                        />
+                      </div>
+                    )}
+                    <div className={styles.checkboxRow}>
+                      <input
+                        id="useCustomDistributionSplit"
+                        type="checkbox"
+                        checked={useCustomDistributionSplit}
+                        onChange={(event) =>
+                          handleCustomDistributionSplitToggle(event.target.checked)
+                        }
+                        className={styles.checkbox}
+                      />
+                      <label htmlFor="useCustomDistributionSplit" className={styles.checkboxLabel}>
+                        Ausschüttung optimiert auf Familienmitglieder aufteilen (Freibeträge zuerst füllen)
+                      </label>
+                    </div>
+                    {useCustomDistributionSplit && (() => {
+                      const parsedProfiles = validateDestinatarProfiles(destinatarProfiles).parsedProfiles;
+                      const splitPreview = calculateOptimalDistributionSplit({
+                        totalGross: result.input.annualDistribution,
+                        beneficiaries: parsedProfiles,
+                        taxRate: result.input.destinatarTaxRate,
+                        useGuenstigerpruefung: destinatarUseGuenstigerpruefung,
+                      });
+                      return (
+                        <div className={styles.taxStepsSection}>
+                          <div className={styles.taxStepsHeader}>
+                            <span className={styles.fieldLabel}>Begünstigte &amp; Freibeträge</span>
+                            <button
+                              type="button"
+                              onClick={handleAddDestinatarProfile}
+                              className={styles.addStepButton}
+                            >
+                              + Destinatär hinzufügen
+                            </button>
+                          </div>
+                          {destinatarProfiles.map((profile, index) => (
+                            <div key={index} className={styles.taxStepRow}>
+                              <div className={styles.taxStepFields}>
+                                <label htmlFor={`destName_${index}`} className={styles.taxStepLabel}>
+                                  Name
+                                </label>
+                                <input
+                                  id={`destName_${index}`}
+                                  type="text"
+                                  value={profile.name}
+                                  onChange={(event) =>
+                                    handleDestinatarProfileChange(index, "name", event.target.value)
+                                  }
+                                  className={styles.taxStepInput}
+                                />
+                                <label htmlFor={`destAllowance_${index}`} className={styles.taxStepLabel}>
+                                  Freibetrag (€)
+                                </label>
+                                <input
+                                  id={`destAllowance_${index}`}
+                                  type="number"
+                                  min="0"
+                                  step="100"
+                                  value={profile.allowance}
+                                  onChange={(event) =>
+                                    handleDestinatarProfileChange(index, "allowance", event.target.value)
+                                  }
+                                  className={styles.taxStepInput}
+                                />
+                                <label htmlFor={`destRatio_${index}`} className={styles.taxStepLabel}>
+                                  Quote
+                                </label>
+                                <input
+                                  id={`destRatio_${index}`}
+                                  type="number"
+                                  min="0"
+                                  step="0.5"
+                                  value={profile.ratio}
+                                  onChange={(event) =>
+                                    handleDestinatarProfileChange(index, "ratio", event.target.value)
+                                  }
+                                  className={styles.taxStepInput}
+                                />
+                                {destinatarUseGuenstigerpruefung && (
+                                  <>
+                                    <label htmlFor={`destTax_${index}`} className={styles.taxStepLabel}>
+                                      Pers. Steuersatz (%)
+                                    </label>
+                                    <input
+                                      id={`destTax_${index}`}
+                                      type="number"
+                                      min="0"
+                                      max="100"
+                                      step="0.5"
+                                      placeholder="25"
+                                      value={profile.personalTaxRate ?? ""}
+                                      onChange={(event) =>
+                                        handleDestinatarProfileChange(
+                                          index,
+                                          "personalTaxRate",
+                                          event.target.value,
+                                        )
+                                      }
+                                      className={styles.taxStepInput}
+                                    />
+                                  </>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveDestinatarProfile(index)}
+                                className={styles.removeStepButton}
+                                aria-label={`Destinatär ${index + 1} entfernen`}
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                          {splitPreview.allocations.length > 0 && (
+                            <p className={styles.hint}>
+                              Optimale Aufteilung:{" "}
+                              {splitPreview.allocations
+                                .map((a) => `${a.name}: ${formatCurrency(a.gross)} (Steuer ${formatCurrency(a.tax)})`)
+                                .join(" · ")}{" "}
+                              — Steuerersparnis gegenüber Gleichverteilung:{" "}
+                              <strong>{formatCurrency(splitPreview.taxSaving)} p.a.</strong>
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </>
@@ -2843,6 +3644,15 @@ export default function Home() {
                   Bitte korrigieren Sie die rot markierten Instandhaltungseinträge (Jahr ≥ 1, Betrag &gt; 0, Verteilungsjahre 1–5).
                 </p>
               )}
+              {result.acquisitionMaintenanceExceeded && (
+                <p className={styles.validationMessage}>
+                  Hinweis (§ 6 Abs. 1 Nr. 1a EStG): Instandhaltungen in den ersten 3 Jahren (
+                  {formatCurrency(result.acquisitionMaintenanceFirst3YearsTotal)}) überschreiten die
+                  15-%-Grenze ({formatCurrency(result.acquisitionMaintenanceLimit)}) um{" "}
+                  {formatCurrency(result.acquisitionMaintenanceExcessAmount)} und werden als
+                  anschaffungsnahe Herstellungskosten über die AfA abgeschrieben.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={handleAddMaintenanceEvent}
@@ -2971,6 +3781,75 @@ export default function Home() {
           </section>
         )}
 
+        {includeRealEstate && result.propertyValue > 0 && (() => {
+          const saleAnalysis = calculateBestPropertySaleYear(result);
+          if (!saleAnalysis || saleAnalysis.yearlySales.length === 0) return null;
+          const allVals = saleAnalysis.yearlySales.flatMap((s) => [
+            s.foundationWealthAfterSale,
+            s.privateWealthAfterSale,
+          ]);
+          const minVal = Math.min(...allVals);
+          const maxVal = Math.max(...allVals);
+          const range = Math.max(1, maxVal - minVal);
+          const w = 720;
+          const h = 200;
+          const pad = 28;
+          const toX = (idx) =>
+            pad +
+            (saleAnalysis.yearlySales.length <= 1
+              ? 0
+              : (idx / (saleAnalysis.yearlySales.length - 1)) * (w - 2 * pad));
+          const toY = (val) => h - pad - ((val - minVal) / range) * (h - 2 * pad);
+          const fPath = saleAnalysis.yearlySales
+            .map((s, idx) => `${idx === 0 ? "M" : "L"}${toX(idx).toFixed(1)},${toY(s.foundationWealthAfterSale).toFixed(1)}`)
+            .join(" ");
+          const pPath = saleAnalysis.yearlySales
+            .map((s, idx) => `${idx === 0 ? "M" : "L"}${toX(idx).toFixed(1)},${toY(s.privateWealthAfterSale).toFixed(1)}`)
+            .join(" ");
+
+          return (
+            <section className={styles.panel}>
+              <h2>Optimales Verkaufsjahr Immobilie (§ 23 EStG)</h2>
+              <p className={styles.hint}>
+                Gesamtvermögen nach fiktivem Immobilienverkauf (abzüglich Veräußerungssteuer) je
+                Verkaufsjahr. Privat entfällt die Steuer ab Jahr 11 (Ende der 10-jährigen
+                Spekulationsfrist).
+              </p>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Bestes Verkaufsjahr Stiftungspfad</h3>
+                  <div className={styles.value}>
+                    Jahr {saleAnalysis.bestFoundationYear?.year}
+                  </div>
+                  <div>
+                    Vermögen nach Verkauf:{" "}
+                    <strong>{formatCurrency(saleAnalysis.bestFoundationYear?.wealth ?? 0)}</strong>
+                  </div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Bestes Verkaufsjahr Privat</h3>
+                  <div className={styles.value}>
+                    Jahr {saleAnalysis.bestPrivateYear?.year}
+                  </div>
+                  <div>
+                    Vermögen nach Verkauf:{" "}
+                    <strong>{formatCurrency(saleAnalysis.bestPrivateYear?.wealth ?? 0)}</strong>
+                  </div>
+                </article>
+              </div>
+              <svg
+                viewBox={`0 0 ${w} ${h}`}
+                className={styles.chartSvg}
+                role="img"
+                aria-label="Vermögen nach Immobilienverkauf je Verkaufsjahr"
+              >
+                <path d={fPath} fill="none" stroke="#0f766e" strokeWidth="2.5" />
+                <path d={pPath} fill="none" stroke="#2563eb" strokeWidth="2.5" strokeDasharray="5 4" />
+              </svg>
+            </section>
+          );
+        })()}
+
         <SensitivityPanel
           projectionYears={result.input.projectionYears}
           sensitivityScenarios={sensitivityScenarios}
@@ -2981,11 +3860,171 @@ export default function Home() {
           )}
         />
 
+        {(() => {
+          const parsedGoalYear = Math.max(
+            1,
+            Math.min(result.input.projectionYears, Math.round(parseNumber(goalSeekYear) ?? 15)),
+          );
+          const effectiveParam =
+            !includeRealEstate && goalSeekParam === "monthlyRent" ? "initialCapital" : goalSeekParam;
+          const goalSeek = findBreakEvenGoalSeek(result.input, {
+            targetYear: parsedGoalYear,
+            parameter: /** @type {"initialCapital" | "monthlyRent" | "etfReturnRate"} */ (effectiveParam),
+            compareType,
+            includeRealEstate,
+          });
+          const formattedValue = !goalSeek.found
+            ? "Nicht erreichbar"
+            : effectiveParam === "etfReturnRate"
+              ? formatPercent((goalSeek.value ?? 0) * 100)
+              : formatCurrency(goalSeek.value ?? 0);
+          return (
+            <section className={styles.panel}>
+              <h2>Zielwertsuche für Break-Even</h2>
+              <p className={styles.hint}>
+                Findet per Bisektion den kleinsten Wert für Startkapital, Miete oder ETF-Rendite,
+                mit dem Stiftung + Privatperson den Vergleichspfad im Zieljahr erreichen.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="goalSeekParam" className={styles.fieldLabel}>
+                    Zielparameter
+                  </label>
+                  <select
+                    id="goalSeekParam"
+                    value={effectiveParam}
+                    onChange={(event) => setGoalSeekParam(event.target.value)}
+                    className={styles.fieldInput}
+                  >
+                    <option value="initialCapital">Startkapital (€)</option>
+                    {includeRealEstate && <option value="monthlyRent">Monatliche Miete (€)</option>}
+                    <option value="etfReturnRate">ETF-Rendite p.a. (%)</option>
+                  </select>
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="goalSeekYear" className={styles.fieldLabel}>
+                    Zieljahr (Break-Even)
+                  </label>
+                  <input
+                    id="goalSeekYear"
+                    type="number"
+                    min="1"
+                    max={result.input.projectionYears}
+                    step="1"
+                    value={goalSeekYear}
+                    onChange={(event) => setGoalSeekYear(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Erforderlicher Mindestwert (Jahr {parsedGoalYear})</h3>
+                  <div className={styles.value}>{formattedValue}</div>
+                  {goalSeek.found && goalSeek.value !== null && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleFieldChange(
+                          effectiveParam,
+                          effectiveParam === "etfReturnRate"
+                            ? (goalSeek.value * 100).toFixed(2)
+                            : String(Math.ceil(goalSeek.value)),
+                        )
+                      }
+                      className={styles.addStepButton}
+                    >
+                      Mindestwert übernehmen
+                    </button>
+                  )}
+                </article>
+              </div>
+            </section>
+          );
+        })()}
+
         <WealthChartPanel
           wealthChart={wealthChart}
           showRealValues={showRealValues}
           onToggleRealValues={setShowRealValues}
         />
+
+        <TaxBreakdownPanel
+          taxBreakdown={taxBreakdown}
+          projectionYears={result.input.projectionYears}
+          compareScenarioLabel={compareScenarioLabel}
+        />
+
+        {result.input.loanAmount > 0 && (() => {
+          const minPct = Math.max(0, parseNumber(loanOptMinRate) ?? 2);
+          const maxPct = Math.max(minPct, parseNumber(loanOptMaxRate) ?? 6);
+          const optimization = findOptimalLoanInterestRate(result.input, {
+            minRate: minPct / 100,
+            maxRate: maxPct / 100,
+            step: 0.001,
+          });
+          return (
+            <section className={styles.panel}>
+              <h2>Fremdvergleichs-Zinsoptimierung (Darlehen)</h2>
+              <p className={styles.hint}>
+                Hinweis: Dokumentieren Sie die Fremdvergleichsspanne (z. B. Bankangebote oder
+                Bundesbank-Zinsstatistik), da ein Zinssatz außerhalb des Fremdvergleichs zu einer
+                verdeckten Einlage oder verdeckten Gewinnausschüttung führen kann.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="loanOptMinRate" className={styles.fieldLabel}>
+                    Min. Fremdvergleichszins (%)
+                  </label>
+                  <input
+                    id="loanOptMinRate"
+                    type="number"
+                    min="0"
+                    max="20"
+                    step="0.1"
+                    value={loanOptMinRate}
+                    onChange={(event) => setLoanOptMinRate(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="loanOptMaxRate" className={styles.fieldLabel}>
+                    Max. Fremdvergleichszins (%)
+                  </label>
+                  <input
+                    id="loanOptMaxRate"
+                    type="number"
+                    min="0"
+                    max="20"
+                    step="0.1"
+                    value={loanOptMaxRate}
+                    onChange={(event) => setLoanOptMaxRate(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Optimaler Zinssatz</h3>
+                  <div className={styles.value}>{formatPercent(optimization.bestRate * 100)}</div>
+                  <div>
+                    Gesamtvermögen Familie (Jahr {result.input.projectionYears}):{" "}
+                    <strong>{formatCurrency(optimization.bestTotalWealth)}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleFieldChange("loanInterestRate", (optimization.bestRate * 100).toFixed(1))
+                    }
+                    className={styles.addStepButton}
+                  >
+                    Optimalen Zinssatz übernehmen
+                  </button>
+                </article>
+              </div>
+            </section>
+          );
+        })()}
 
         <section className={styles.panel}>
           <h2>Jahresübersicht</h2>
@@ -3043,6 +4082,14 @@ export default function Home() {
               return (
                 <div key={row.year} className={styles.yearCard}>
                 <h3 className={styles.yearCardTitle}>Jahr {row.year}</h3>
+
+                {row.additionalEndowmentGross > 0 && (
+                  <p className={styles.hint}>
+                    🎁 Zustiftung: {formatCurrency(row.additionalEndowmentGross)} (Schenkungsteuer{" "}
+                    {formatCurrency(row.additionalEndowmentGiftTax)}, Nettozugang{" "}
+                    {formatCurrency(row.additionalEndowmentNet)}).
+                  </p>
+                )}
 
                 {row.propertyBoughtThisYear && (
                   <p className={styles.hint}>

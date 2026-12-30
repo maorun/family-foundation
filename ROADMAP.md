@@ -27,14 +27,7 @@ No open entry.
 
 ## Priority 2
 
-### Minimum capital for break-even
-
-- **Rank:** Feature model. Total 28/40 (use 8, tax 4, harmony 8, safety 8). Effort M. Estimate.
-- **Area:** scenarios, ui.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The break-even KPI shows the year in which the foundation is better than the private path. The user cannot see the minimum capital or the minimum rent that makes the foundation better in a given year.
-- **Goal:** Add a goal-seek function. The user selects a target year and one input: start capital, rent, or ETF return. The function finds the lowest value that gives break-even in the target year with a bisection search.
-- **Acceptance test:** A unit test checks that the found value gives break-even in the target year and that a value 1 % lower does not. The function returns "not found" if no value in the range gives break-even.
+No open entry.
 
 ## Priority 3
 

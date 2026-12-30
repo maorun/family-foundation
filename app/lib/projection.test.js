@@ -26,6 +26,7 @@ import {
   computeEtfSaleTaxData,
   computePartialEtfSale,
   createProjectionInput,
+  findBreakEvenGoalSeek,
   findOptimalLoanInterestRate,
   getEffectiveFormValues,
   getRelationshipOption,
@@ -2289,5 +2290,66 @@ describe("Sonder-AfA for new rental housing (§ 7b EStG)", () => {
         remainingValue: 530000,
       }),
     ).toBe(0);
+  });
+});
+
+describe("findBreakEvenGoalSeek", () => {
+  it("finds minimum initialCapital for break-even in targetYear and returns not found when unreachable", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        loanAmount: "0",
+        annualAdminCost: "1000",
+        foundationSetupCost: "2000",
+        etfReturnRate: "8",
+        projectionYears: "25",
+      },
+      false,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption("children"),
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+
+    const seek = findBreakEvenGoalSeek(input, {
+      targetYear: 25,
+      parameter: "initialCapital",
+      compareType: "etfOnly",
+      includeRealEstate: false,
+      minValue: 50_000,
+      maxValue: 400_000,
+    });
+    expect(seek.found).toBe(true);
+    expect(seek.value).toBeGreaterThan(50_000);
+    expect(seek.value).toBeLessThanOrEqual(400_000);
+
+    // Found value achieves break-even in year 25, whereas 1 % lower does not
+    const atFound = calculateProjection({ ...input, initialCapital: seek.value });
+    expect(atFound.rows[25].foundationWealth + atFound.rows[25].personAssetPosition).toBeGreaterThanOrEqual(
+      atFound.rows[25].etfOnlyWealth - 1e-2,
+    );
+
+    const belowFound = calculateProjection({ ...input, initialCapital: seek.value * 0.99 });
+    expect(belowFound.rows[25].foundationWealth + belowFound.rows[25].personAssetPosition).toBeLessThan(
+      belowFound.rows[25].etfOnlyWealth,
+    );
+
+    // Impossible range returns found: false
+    const unreachable = findBreakEvenGoalSeek(input, {
+      targetYear: 1,
+      parameter: "initialCapital",
+      compareType: "etfOnly",
+      includeRealEstate: false,
+      minValue: 10_000,
+      maxValue: 50_000,
+    });
+    expect(unreachable.found).toBe(false);
+    expect(unreachable.value).toBeNull();
   });
 });

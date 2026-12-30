@@ -1823,6 +1823,78 @@ export function calculateBestPropertySaleYear(result) {
   };
 }
 
+/**
+ * Bisection goal-seek to find the minimum value of a parameter (initialCapital,
+ * monthlyRent, or etfReturnRate) that achieves break-even in targetYear.
+ *
+ * @param {Parameters<typeof calculateProjection>[0]} input
+ * @param {{
+ *   targetYear: number,
+ *   parameter?: "initialCapital" | "monthlyRent" | "etfReturnRate",
+ *   compareType?: string,
+ *   includeRealEstate?: boolean,
+ *   minValue?: number,
+ *   maxValue?: number,
+ *   maxIterations?: number,
+ * }} options
+ */
+export function findBreakEvenGoalSeek(
+  input,
+  {
+    targetYear,
+    parameter = "initialCapital",
+    compareType = "rental",
+    includeRealEstate = false,
+    minValue,
+    maxValue,
+    maxIterations = 32,
+  },
+) {
+  const defaultRanges = {
+    initialCapital: [0, 10_000_000],
+    monthlyRent: [0, 50_000],
+    etfReturnRate: [0, 0.25],
+  };
+  const [defMin, defMax] = defaultRanges[parameter] ?? defaultRanges.initialCapital;
+  let lo = minValue ?? defMin;
+  let hi = maxValue ?? defMax;
+  const clampedYear = Math.max(1, Math.min(Math.round(targetYear), input.projectionYears));
+
+  const achievesBreakEven = (candidateValue) => {
+    const sim = calculateProjection({
+      ...input,
+      [parameter]: candidateValue,
+    });
+    const row = sim.rows[clampedYear];
+    if (!row) return false;
+    const compareWealth =
+      !includeRealEstate || compareType === "etfOnly"
+        ? row.etfOnlyWealth
+        : compareType === "selfUse"
+          ? row.selfUseWealth
+          : row.compareWealth;
+    return row.foundationWealth + row.personAssetPosition >= compareWealth;
+  };
+
+  if (achievesBreakEven(lo)) {
+    return { found: true, value: lo, targetYear: clampedYear, parameter };
+  }
+  if (!achievesBreakEven(hi)) {
+    return { found: false, value: null, targetYear: clampedYear, parameter };
+  }
+
+  for (let i = 0; i < maxIterations; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (achievesBreakEven(mid)) {
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+
+  return { found: true, value: hi, targetYear: clampedYear, parameter };
+}
+
 export const DEFAULT_RESULT = calculateProjection({
   ...createProjectionInput(
     validateFormValues(getEffectiveFormValues(DEFAULT_FORM_VALUES, false), false).input,

@@ -40,6 +40,7 @@ import {
   calculateTaxBreakdown,
   createProjectionInput,
   createSvgLinePath,
+  findBreakEvenGoalSeek,
   findOptimalLoanInterestRate,
   formatCurrency,
   formatDecimalAsPercent,
@@ -424,6 +425,8 @@ export default function Home() {
   const [importBannerVisible, setImportBannerVisible] = useState(false);
   const [loanOptMinRate, setLoanOptMinRate] = useState("2.0");
   const [loanOptMaxRate, setLoanOptMaxRate] = useState("6.0");
+  const [goalSeekParam, setGoalSeekParam] = useState("initialCapital");
+  const [goalSeekYear, setGoalSeekYear] = useState("15");
 
   // Local state for the property value slider UI
   const [propertyTotalStr, setPropertyTotalStr] = useState(() => {
@@ -3856,6 +3859,89 @@ export default function Home() {
             includeRealEstate,
           )}
         />
+
+        {(() => {
+          const parsedGoalYear = Math.max(
+            1,
+            Math.min(result.input.projectionYears, Math.round(parseNumber(goalSeekYear) ?? 15)),
+          );
+          const effectiveParam =
+            !includeRealEstate && goalSeekParam === "monthlyRent" ? "initialCapital" : goalSeekParam;
+          const goalSeek = findBreakEvenGoalSeek(result.input, {
+            targetYear: parsedGoalYear,
+            parameter: /** @type {"initialCapital" | "monthlyRent" | "etfReturnRate"} */ (effectiveParam),
+            compareType,
+            includeRealEstate,
+          });
+          const formattedValue = !goalSeek.found
+            ? "Nicht erreichbar"
+            : effectiveParam === "etfReturnRate"
+              ? formatPercent((goalSeek.value ?? 0) * 100)
+              : formatCurrency(goalSeek.value ?? 0);
+          return (
+            <section className={styles.panel}>
+              <h2>Zielwertsuche für Break-Even</h2>
+              <p className={styles.hint}>
+                Findet per Bisektion den kleinsten Wert für Startkapital, Miete oder ETF-Rendite,
+                mit dem Stiftung + Privatperson den Vergleichspfad im Zieljahr erreichen.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="goalSeekParam" className={styles.fieldLabel}>
+                    Zielparameter
+                  </label>
+                  <select
+                    id="goalSeekParam"
+                    value={effectiveParam}
+                    onChange={(event) => setGoalSeekParam(event.target.value)}
+                    className={styles.fieldInput}
+                  >
+                    <option value="initialCapital">Startkapital (€)</option>
+                    {includeRealEstate && <option value="monthlyRent">Monatliche Miete (€)</option>}
+                    <option value="etfReturnRate">ETF-Rendite p.a. (%)</option>
+                  </select>
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="goalSeekYear" className={styles.fieldLabel}>
+                    Zieljahr (Break-Even)
+                  </label>
+                  <input
+                    id="goalSeekYear"
+                    type="number"
+                    min="1"
+                    max={result.input.projectionYears}
+                    step="1"
+                    value={goalSeekYear}
+                    onChange={(event) => setGoalSeekYear(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Erforderlicher Mindestwert (Jahr {parsedGoalYear})</h3>
+                  <div className={styles.value}>{formattedValue}</div>
+                  {goalSeek.found && goalSeek.value !== null && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleFieldChange(
+                          effectiveParam,
+                          effectiveParam === "etfReturnRate"
+                            ? (goalSeek.value * 100).toFixed(2)
+                            : String(Math.ceil(goalSeek.value)),
+                        )
+                      }
+                      className={styles.addStepButton}
+                    >
+                      Mindestwert übernehmen
+                    </button>
+                  )}
+                </article>
+              </div>
+            </section>
+          );
+        })()}
 
         <WealthChartPanel
           wealthChart={wealthChart}

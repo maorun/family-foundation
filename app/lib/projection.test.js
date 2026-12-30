@@ -6,6 +6,7 @@ import {
   DEFAULT_RELATIONSHIP_ID,
   FIELD_DEFINITIONS,
   FOUNDATION_PRESETS,
+  TAX_BREAKDOWN_ITEMS,
   adjustForInflation,
   applyEtfYear,
   calculateAbgeltungsteuerWithChurchTax,
@@ -13,6 +14,7 @@ import {
   calculateGiftTaxByBrackets,
   calculateProjection,
   calculateSensitivityMatrix2D,
+  calculateTaxBreakdown,
   computeEtfSaleTaxData,
   computePartialEtfSale,
   createProjectionInput,
@@ -1441,5 +1443,110 @@ describe("FOUNDATION_PRESETS", () => {
       expect(validation.invalidIds).toEqual([]);
       expect(validation.input).not.toBeNull();
     }
+  });
+});
+
+describe("calculateTaxBreakdown", () => {
+  it("sums all tax types to the exact total taxes in the yearly rows", () => {
+    const churchRate = 0.09;
+    const abgeltungRate = calculateAbgeltungsteuerWithChurchTax(churchRate);
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        loanAmount: "400000",
+        annualDistribution: "10000",
+        privateEtfTaxRate: String((abgeltungRate * 100).toFixed(6)),
+        destinatarTaxRate: String((abgeltungRate * 100).toFixed(6)),
+      },
+      true,
+      true,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+    );
+    const result = calculateProjection(input);
+    const breakdown = calculateTaxBreakdown(result, {
+      compareType: "rental",
+      includeRealEstate: true,
+      churchTaxRate: churchRate,
+    });
+
+    expect(breakdown.items).toHaveLength(TAX_BREAKDOWN_ITEMS.length);
+
+    const expectedFoundationTotal =
+      result.giftTax +
+      (result.purchaseYear !== null ? result.realEstateTax : 0) +
+      result.rows.reduce(
+        (sum, row) =>
+          sum +
+          (row.erbsInstallmentPaid ?? 0) +
+          (row.guvKstAmount ?? 0) +
+          (row.guvGewStAmount ?? 0) +
+          (row.foundationVorabTax ?? 0) +
+          (row.foundationEtfSaleTax ?? 0) +
+          (row.etfSaleTaxForPurchase ?? 0) +
+          (row.guvMaintenanceEtfSaleTax ?? 0) +
+          (row.distributionEtfSaleTax ?? 0) +
+          (row.personVorabTax ?? 0) +
+          (row.personEtfSaleTax ?? 0) +
+          (row.distributionTax ?? 0) +
+          (row.personGuvTax ?? 0),
+        0,
+      );
+
+    const expectedPrivateTotal =
+      result.privateRealEstateTax +
+      result.rows.reduce(
+        (sum, row) =>
+          sum +
+          (row.compareIncomeTax ?? 0) +
+          (row.compareVorabTax ?? 0) +
+          (row.compareEtfSaleTax ?? 0) +
+          (row.compareMaintenanceEtfSaleTax ?? 0),
+        0,
+      );
+
+    expect(breakdown.foundationTotal).toBeCloseTo(expectedFoundationTotal, 2);
+    expect(breakdown.privateTotal).toBeCloseTo(expectedPrivateTotal, 2);
+    expect(breakdown.foundation.churchTax).toBeGreaterThan(0);
+    expect(breakdown.private.churchTax).toBeGreaterThan(0);
+  });
+
+  it("handles etfOnly and selfUse comparison modes", () => {
+    const effective = getEffectiveFormValues(DEFAULT_FORM_VALUES, true, false);
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+    );
+    const result = calculateProjection(input);
+
+    const etfOnlyBreakdown = calculateTaxBreakdown(result, {
+      compareType: "etfOnly",
+      includeRealEstate: true,
+      churchTaxRate: 0,
+    });
+    expect(etfOnlyBreakdown.private.realEstateTax).toBe(0);
+    expect(etfOnlyBreakdown.private.personalTax).toBe(0);
+    expect(etfOnlyBreakdown.private.churchTax).toBe(0);
+
+    const selfUseBreakdown = calculateTaxBreakdown(result, {
+      compareType: "selfUse",
+      includeRealEstate: true,
+      churchTaxRate: 0,
+    });
+    expect(selfUseBreakdown.private.realEstateTax).toBeCloseTo(result.privateRealEstateTax, 2);
+    expect(selfUseBreakdown.private.personalTax).toBe(0);
   });
 });

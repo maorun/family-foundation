@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Tax breakdown by tax type
-
-- **Rank:** Feature model. Total 33/40 (use 8, tax 7, harmony 9, safety 9). Effort S. Estimate.
-- **Area:** tax, ui, export.
-- **Code:** `app/lib/projection.js`, `app/page.js`, `app/lib/csv.js`.
-- **Problem:** The app shows the total wealth of each structure. It does not show how much of each tax type the family pays. The user cannot see which tax causes the largest cost.
-- **Goal:** Add the sum of each tax type over the full period: gift tax, Erbersatzsteuer, corporate tax with solidarity surcharge, trade tax, capital gains tax, church tax, Grunderwerbsteuer, and the personal tax of the lender. Show the sums as a table and a stacked bar for the foundation and for the private path. Add the sums to the CSV export.
-- **Acceptance test:** A unit test checks that the sum of the tax types is equal to the total tax in the yearly rows. The UI shows one row for each tax type. The CSV export contains the same values.
-
 ### Cost of the structure against tax savings
 
 - **Rank:** Feature model. Total 32/40 (use 9, tax 7, harmony 8, safety 8). Effort M. Estimate.

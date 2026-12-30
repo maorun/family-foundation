@@ -37,10 +37,20 @@ export function buildCsvDocument(rows) {
  * @param {{
  *   includeAssumptions?: boolean,
  *   assumptions?: Array<Array<string | number | boolean>>,
+ *   taxBreakdown?: {
+ *     items: Array<{ key: string, label: string }>,
+ *     foundation: Record<string, number>,
+ *     private: Record<string, number>,
+ *     foundationTotal: number,
+ *     privateTotal: number,
+ *   } | null,
  * }} [options]
  * @returns {string}
  */
-export function buildProjectionCsv(rows, { includeAssumptions = false, assumptions = [] } = {}) {
+export function buildProjectionCsv(
+  rows,
+  { includeAssumptions = false, assumptions = [], taxBreakdown = null } = {},
+) {
   /** @type {Array<Array<string | number | boolean | null | undefined>>} */
   const csvRows = [];
 
@@ -67,6 +77,27 @@ export function buildProjectionCsv(rows, { includeAssumptions = false, assumptio
       row.personAssetPosition.toFixed(2),
       (row.foundationWealth + row.personAssetPosition).toFixed(2),
       row.compareWealth.toFixed(2),
+    ]);
+  }
+
+  if (taxBreakdown && Array.isArray(taxBreakdown.items)) {
+    csvRows.push([]);
+    csvRows.push(["Steuerart", "Stiftungspfad (EUR)", "Vergleichspfad (EUR)", "Differenz (EUR)"]);
+    for (const item of taxBreakdown.items) {
+      const fVal = taxBreakdown.foundation[item.key] ?? 0;
+      const pVal = taxBreakdown.private[item.key] ?? 0;
+      csvRows.push([
+        item.label,
+        fVal.toFixed(2),
+        pVal.toFixed(2),
+        (fVal - pVal).toFixed(2),
+      ]);
+    }
+    csvRows.push([
+      "Summe Steuern",
+      taxBreakdown.foundationTotal.toFixed(2),
+      taxBreakdown.privateTotal.toFixed(2),
+      (taxBreakdown.foundationTotal - taxBreakdown.privateTotal).toFixed(2),
     ]);
   }
 

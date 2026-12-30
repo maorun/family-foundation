@@ -9,6 +9,7 @@ import {
   ERBERSATZ_TAX_CLASS,
   ETF_VORABPAUSCHALE_BASIS_FACTOR,
   KST_COMBINED_RATE,
+  SOLZ_ON_KST,
   getEffectiveFormValues,
 } from "./constants";
 import {
@@ -236,6 +237,7 @@ export function calculateProjection(input) {
       distributionEtfSaleGross: 0,
       distributionEtfSaleTax: 0,
       distributionEtfSaleNet: 0,
+      compareIncomeTax: 0,
     },
   ];
 
@@ -947,6 +949,7 @@ export function calculateProjection(input) {
         privateRemainingDepreciableBuilding +
         input.landValue +
         (input.comparePaysRealEstateTax ? realEstateTaxLandPortion : 0),
+      compareIncomeTax: privateIncomeTax,
     });
   }
 
@@ -1048,6 +1051,132 @@ export function calculateSensitivityMatrix2D(
   );
 
   return { etfRates, loanRates, cells };
+}
+
+export const TAX_BREAKDOWN_ITEMS = [
+  { key: "giftTax", label: "Schenkungsteuer", color: "#8b5cf6" },
+  { key: "erbersatzsteuer", label: "Erbersatzsteuer", color: "#ec4899" },
+  { key: "kst", label: "Körperschaftsteuer + SolZ", color: "#0f766e" },
+  { key: "gewerbesteuer", label: "Gewerbesteuer", color: "#14b8a6" },
+  { key: "capitalGainsTax", label: "Kapitalertragsteuer / Abgeltungsteuer", color: "#0284c7" },
+  { key: "churchTax", label: "Kirchensteuer", color: "#6366f1" },
+  { key: "realEstateTax", label: "Grunderwerbsteuer", color: "#f59e0b" },
+  { key: "personalTax", label: "Einkommensteuer (Darlehen / Privat)", color: "#dc2626" },
+];
+
+/**
+ * Computes cumulative taxes by tax type over the full projection period
+ * for both the foundation path and the active private comparison path.
+ *
+ * @param {ReturnType<typeof calculateProjection>} result
+ * @param {{
+ *   compareType?: string,
+ *   includeRealEstate?: boolean,
+ *   churchTaxRate?: number,
+ * }} [options]
+ */
+export function calculateTaxBreakdown(
+  result,
+  { compareType = "rental", includeRealEstate = false, churchTaxRate = 0 } = {},
+) {
+  const rows = result?.rows ?? [];
+  const k = Math.max(0, churchTaxRate);
+  const churchShare = k > 0 ? k / (1 + SOLZ_ON_KST + k) : 0;
+
+  let erbersatzsteuer = 0;
+  let kst = 0;
+  let gewerbesteuer = 0;
+  let foundationEtfTax = 0;
+  let privateAbgeltungInFoundationPath = 0;
+  let foundationPersonalTax = 0;
+
+  let privateAbgeltungTotal = 0;
+  let privatePersonalTax = 0;
+
+  const effectiveCompare =
+    !includeRealEstate || compareType === "etfOnly"
+      ? "etfOnly"
+      : compareType === "selfUse"
+        ? "selfUse"
+        : "rental";
+
+  for (const row of rows) {
+    erbersatzsteuer += row.erbsInstallmentPaid ?? 0;
+    kst += row.guvKstAmount ?? 0;
+    gewerbesteuer += row.guvGewStAmount ?? 0;
+    foundationEtfTax +=
+      (row.foundationVorabTax ?? 0) +
+      (row.foundationEtfSaleTax ?? 0) +
+      (row.etfSaleTaxForPurchase ?? 0) +
+      (row.guvMaintenanceEtfSaleTax ?? 0) +
+      (row.distributionEtfSaleTax ?? 0);
+    privateAbgeltungInFoundationPath +=
+      (row.personVorabTax ?? 0) +
+      (row.personEtfSaleTax ?? 0) +
+      (row.distributionTax ?? 0);
+    foundationPersonalTax += row.personGuvTax ?? 0;
+
+    if (effectiveCompare === "etfOnly") {
+      privateAbgeltungTotal += (row.etfOnlyVorabTax ?? 0) + (row.etfOnlyEtfSaleTax ?? 0);
+    } else if (effectiveCompare === "selfUse") {
+      privateAbgeltungTotal +=
+        (row.selfUseVorabTax ?? 0) +
+        (row.selfUseEtfSaleTax ?? 0) +
+        (row.selfUseMaintEtfSaleTax ?? 0);
+    } else {
+      privateAbgeltungTotal +=
+        (row.compareVorabTax ?? 0) +
+        (row.compareEtfSaleTax ?? 0) +
+        (row.compareMaintenanceEtfSaleTax ?? 0);
+      privatePersonalTax += row.compareIncomeTax ?? 0;
+    }
+  }
+
+  const foundationChurchTax = privateAbgeltungInFoundationPath * churchShare;
+  const foundationCapitalGainsTax =
+    foundationEtfTax + (privateAbgeltungInFoundationPath - foundationChurchTax);
+
+  const privateChurchTax = privateAbgeltungTotal * churchShare;
+  const privateCapitalGainsTax = privateAbgeltungTotal - privateChurchTax;
+
+  const foundation = {
+    giftTax: result?.giftTax ?? 0,
+    erbersatzsteuer,
+    kst,
+    gewerbesteuer,
+    capitalGainsTax: foundationCapitalGainsTax,
+    churchTax: foundationChurchTax,
+    realEstateTax: result?.purchaseYear !== null ? (result?.realEstateTax ?? 0) : 0,
+    personalTax: foundationPersonalTax,
+  };
+
+  const privateTotals = {
+    giftTax: 0,
+    erbersatzsteuer: 0,
+    kst: 0,
+    gewerbesteuer: 0,
+    capitalGainsTax: privateCapitalGainsTax,
+    churchTax: privateChurchTax,
+    realEstateTax: effectiveCompare === "etfOnly" ? 0 : (result?.privateRealEstateTax ?? 0),
+    personalTax: privatePersonalTax,
+  };
+
+  const foundationTotal = TAX_BREAKDOWN_ITEMS.reduce(
+    (sum, item) => sum + foundation[item.key],
+    0,
+  );
+  const privateTotal = TAX_BREAKDOWN_ITEMS.reduce(
+    (sum, item) => sum + privateTotals[item.key],
+    0,
+  );
+
+  return {
+    items: TAX_BREAKDOWN_ITEMS,
+    foundation,
+    private: privateTotals,
+    foundationTotal,
+    privateTotal,
+  };
 }
 
 export const DEFAULT_RESULT = calculateProjection({

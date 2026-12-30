@@ -30,6 +30,7 @@ import {
   calculateBreakEvenYear,
   calculateProjection,
   calculateSensitivityMatrix2D,
+  calculateTaxBreakdown,
   createProjectionInput,
   createSvgLinePath,
   formatCurrency,
@@ -61,6 +62,7 @@ import ScenarioManager from "./components/ScenarioManager";
 import SensitivityPanel from "./components/SensitivityPanel";
 import StickyFooter from "./components/StickyFooter";
 import SummaryCardsSection from "./components/SummaryCardsSection";
+import TaxBreakdownPanel from "./components/TaxBreakdownPanel";
 import WealthChartPanel from "./components/WealthChartPanel";
 
 // v2 stores a versioned payload: { version, current, scenarios }.
@@ -2085,6 +2087,12 @@ export default function Home() {
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
+  const taxBreakdown = calculateTaxBreakdown(result, {
+    compareType,
+    includeRealEstate,
+    churchTaxRate: churchTaxRate / 100,
+  });
+
   function handleExportCsv() {
     const effectiveValues = getEffectiveFormValues(formValues, includeRealEstate);
     const assumptions = [
@@ -2095,6 +2103,7 @@ export default function Home() {
     const csvContent = buildProjectionCsv(result.rows, {
       includeAssumptions: includeCsvAssumptions,
       assumptions,
+      taxBreakdown,
     });
     downloadCsvContent(csvContent, "familienstiftung-vermoegensverlauf.csv");
   }
@@ -2985,6 +2994,12 @@ export default function Home() {
           wealthChart={wealthChart}
           showRealValues={showRealValues}
           onToggleRealValues={setShowRealValues}
+        />
+
+        <TaxBreakdownPanel
+          taxBreakdown={taxBreakdown}
+          projectionYears={result.input.projectionYears}
+          compareScenarioLabel={compareScenarioLabel}
         />
 
         <section className={styles.panel}>

@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Arm's-length loan interest optimizer
-
-- **Rank:** Feature model. Total 31/40 (use 9, tax 8, harmony 7, safety 7). Effort M. Estimate.
-- **Area:** loan, tax, scenarios.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The loan interest moves wealth between the lender and the foundation. The user must find the best interest rate by hand. A rate outside the arm's-length range can cause a hidden gift or a hidden distribution.
-- **Goal:** Let the user set a minimum and a maximum arm's-length interest rate. Calculate the total family wealth after tax for each rate in steps of 0.1 percentage points. Show the rate with the highest total family wealth. Show a warning that the user must document the arm's-length range.
-- **Acceptance test:** A unit test with a fixed scenario returns the rate with the highest total wealth. The result is always inside the given range. The same input always gives the same result.
-
 ### Accumulating against distributing ETF
 
 - **Rank:** Feature model. Total 31/40 (use 7, tax 8, harmony 8, safety 8). Effort M. Estimate.

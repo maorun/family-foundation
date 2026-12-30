@@ -1390,6 +1390,49 @@ export function calculateStructureCostVsTaxSavings(
   };
 }
 
+/**
+ * Searches for the arm's-length loan interest rate (in 0.1 percentage point steps)
+ * within [minRate, maxRate] that maximizes total family wealth after tax.
+ *
+ * @param {Parameters<typeof calculateProjection>[0]} input
+ * @param {{ minRate?: number, maxRate?: number, step?: number }} [options]
+ */
+export function findOptimalLoanInterestRate(
+  input,
+  { minRate = 0.02, maxRate = 0.06, step = 0.001 } = {},
+) {
+  const safeMin = Math.max(0, minRate);
+  const safeMax = Math.max(safeMin, maxRate);
+  const safeStep = Math.max(0.0001, step);
+  const stepsCount = Math.round((safeMax - safeMin) / safeStep);
+
+  const candidates = [];
+  let bestRate = safeMin;
+  let bestTotalWealth = -Infinity;
+
+  for (let i = 0; i <= stepsCount; i += 1) {
+    const rate = i === stepsCount ? safeMax : Number((safeMin + i * safeStep).toFixed(6));
+    const sim = calculateProjection({
+      ...input,
+      loanInterestRate: rate,
+      loanInterestSteps: [],
+    });
+    const lastRow = sim.rows[sim.rows.length - 1];
+    const totalWealth = lastRow ? lastRow.foundationWealth + lastRow.personAssetPosition : 0;
+    candidates.push({ rate, totalWealth });
+    if (totalWealth > bestTotalWealth) {
+      bestTotalWealth = totalWealth;
+      bestRate = rate;
+    }
+  }
+
+  return {
+    bestRate,
+    bestTotalWealth,
+    candidates,
+  };
+}
+
 export const DEFAULT_RESULT = calculateProjection({
   ...createProjectionInput(
     validateFormValues(getEffectiveFormValues(DEFAULT_FORM_VALUES, false), false).input,

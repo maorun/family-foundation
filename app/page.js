@@ -36,6 +36,7 @@ import {
   calculateTaxBreakdown,
   createProjectionInput,
   createSvgLinePath,
+  findOptimalLoanInterestRate,
   formatCurrency,
   formatDecimalAsPercent,
   formatPercent,
@@ -347,6 +348,8 @@ export default function Home() {
   });
 
   const [importBannerVisible, setImportBannerVisible] = useState(false);
+  const [loanOptMinRate, setLoanOptMinRate] = useState("2.0");
+  const [loanOptMaxRate, setLoanOptMaxRate] = useState("6.0");
 
   // Local state for the property value slider UI
   const [propertyTotalStr, setPropertyTotalStr] = useState(() => {
@@ -3176,6 +3179,77 @@ export default function Home() {
           projectionYears={result.input.projectionYears}
           compareScenarioLabel={compareScenarioLabel}
         />
+
+        {result.input.loanAmount > 0 && (() => {
+          const minPct = Math.max(0, parseNumber(loanOptMinRate) ?? 2);
+          const maxPct = Math.max(minPct, parseNumber(loanOptMaxRate) ?? 6);
+          const optimization = findOptimalLoanInterestRate(result.input, {
+            minRate: minPct / 100,
+            maxRate: maxPct / 100,
+            step: 0.001,
+          });
+          return (
+            <section className={styles.panel}>
+              <h2>Fremdvergleichs-Zinsoptimierung (Darlehen)</h2>
+              <p className={styles.hint}>
+                Hinweis: Dokumentieren Sie die Fremdvergleichsspanne (z. B. Bankangebote oder
+                Bundesbank-Zinsstatistik), da ein Zinssatz außerhalb des Fremdvergleichs zu einer
+                verdeckten Einlage oder verdeckten Gewinnausschüttung führen kann.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="loanOptMinRate" className={styles.fieldLabel}>
+                    Min. Fremdvergleichszins (%)
+                  </label>
+                  <input
+                    id="loanOptMinRate"
+                    type="number"
+                    min="0"
+                    max="20"
+                    step="0.1"
+                    value={loanOptMinRate}
+                    onChange={(event) => setLoanOptMinRate(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="loanOptMaxRate" className={styles.fieldLabel}>
+                    Max. Fremdvergleichszins (%)
+                  </label>
+                  <input
+                    id="loanOptMaxRate"
+                    type="number"
+                    min="0"
+                    max="20"
+                    step="0.1"
+                    value={loanOptMaxRate}
+                    onChange={(event) => setLoanOptMaxRate(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Optimaler Zinssatz</h3>
+                  <div className={styles.value}>{formatPercent(optimization.bestRate * 100)}</div>
+                  <div>
+                    Gesamtvermögen Familie (Jahr {result.input.projectionYears}):{" "}
+                    <strong>{formatCurrency(optimization.bestTotalWealth)}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleFieldChange("loanInterestRate", (optimization.bestRate * 100).toFixed(1))
+                    }
+                    className={styles.addStepButton}
+                  >
+                    Optimalen Zinssatz übernehmen
+                  </button>
+                </article>
+              </div>
+            </section>
+          );
+        })()}
 
         <section className={styles.panel}>
           <h2>Jahresübersicht</h2>

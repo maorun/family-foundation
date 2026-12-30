@@ -19,6 +19,7 @@ import {
   computeEtfSaleTaxData,
   computePartialEtfSale,
   createProjectionInput,
+  findOptimalLoanInterestRate,
   getEffectiveFormValues,
   getRelationshipOption,
   parseQueryParams,
@@ -1760,5 +1761,48 @@ describe("additional endowments over time (Zustiftungen)", () => {
     expect(withEndowmentResult.rows[5].foundationWealth).toBeGreaterThan(
       baseResult.rows[5].foundationWealth + 85000,
     );
+  });
+});
+
+describe("findOptimalLoanInterestRate", () => {
+  it("deterministically returns the rate within [minRate, maxRate] with highest total family wealth", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "400000",
+        loanAmount: "300000",
+        projectionYears: "20",
+      },
+      false,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      false,
+    );
+
+    const opt1 = findOptimalLoanInterestRate(input, {
+      minRate: 0.02,
+      maxRate: 0.05,
+      step: 0.001,
+    });
+    const opt2 = findOptimalLoanInterestRate(input, {
+      minRate: 0.02,
+      maxRate: 0.05,
+      step: 0.001,
+    });
+
+    expect(opt1.bestRate).toBeGreaterThanOrEqual(0.02);
+    expect(opt1.bestRate).toBeLessThanOrEqual(0.05);
+    expect(opt1.bestRate).toBe(opt2.bestRate);
+    expect(opt1.bestTotalWealth).toBe(opt2.bestTotalWealth);
+    for (const candidate of opt1.candidates) {
+      expect(opt1.bestTotalWealth).toBeGreaterThanOrEqual(candidate.totalWealth);
+    }
   });
 });

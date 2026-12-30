@@ -6,7 +6,7 @@ Ein deutschsprachiger Rechner zur modellhaften Vermögens- und Ergebnisplanung f
 
 - Schenkungsteuer zur Gründung anhand des Begünstigtenkreises, mit Freibeträgen sowie Stufentarif und Härtefallregelung nach §§ 15 und 19 ErbStG sowie optionalen späteren Zustiftungen
 - Stiftungskapital, einmalige Gründungskosten, laufende Verwaltungskosten und Inflationsannahme
-- Privates Darlehen mit Zins, Tilgung oder optional endfälliger Rückzahlung
+- Privates Darlehen mit Zins, Tilgung oder optional endfälliger Rückzahlung sowie Fremdvergleichs-Zinsoptimierung
 - ETF-Anlage und modellierte Besteuerung von Stiftung und privater Vergleichsperson
 - Optional: Immobilie mit getrennten Gebäude- und Grundstückswerten, Grunderwerbsteuer nach Bundesland, Mieteinnahmen, linearer oder degressiver 5-%-AfA (§ 7 Abs. 5a EStG) und Instandhaltung
 - Optional: Ausschüttungen an Destinatäre und ein KfW-Darlehen im Vergleichsszenario zur Selbstnutzung

@@ -212,6 +212,15 @@ export function calculateProjection(input) {
     }
   }
   const realEstateTax = propertyValue * input.realEstateTaxRate;
+  const acquisitionMaintenanceLimit = 0.15 * input.buildingValue;
+  const acquisitionMaintenanceFirst3YearsTotal = (input.maintenanceEvents ?? [])
+    .filter((e) => e.year >= 1 && e.year <= 3)
+    .reduce((sum, e) => sum + e.amount, 0);
+  const acquisitionMaintenanceExceeded =
+    input.buildingValue > 0 && acquisitionMaintenanceFirst3YearsTotal > acquisitionMaintenanceLimit;
+  const acquisitionMaintenanceExcessAmount = acquisitionMaintenanceExceeded
+    ? acquisitionMaintenanceFirst3YearsTotal - acquisitionMaintenanceLimit
+    : 0;
 
   // Grunderwerbsteuer aufgeteilt auf Gebäude und Grundstück (proportional zum Kaufpreis)
   const buildingRatio = propertyValue > 0 ? input.buildingValue / propertyValue : 0;
@@ -494,6 +503,7 @@ export function calculateProjection(input) {
     let maintenanceCashOut = 0;
     let maintenanceFullDeduction = 0;
     let maintenanceSpreadDeduction = 0;
+    let maintenanceAfaAddition = 0;
     let maintenanceEtfSaleGross = 0;
     let maintenanceEtfSaleTax = 0;
     let maintenanceEtfSaleNet = 0;
@@ -513,7 +523,12 @@ export function calculateProjection(input) {
       );
       for (const evt of yearMaintenanceEvents) {
         maintenanceCashOut += evt.amount;
-        if (evt.type === "full") {
+        const isAfaAddition = acquisitionMaintenanceExceeded && evt.year >= 1 && evt.year <= 3;
+        if (isAfaAddition) {
+          maintenanceAfaAddition += evt.amount;
+          effectiveDepreciableBase += evt.amount;
+          remainingDepreciableBuildingValue += evt.amount;
+        } else if (evt.type === "full") {
           maintenanceFullDeduction += evt.amount;
         }
         // "spread" events are handled below via the spread-deduction accumulator
@@ -521,7 +536,8 @@ export function calculateProjection(input) {
 
       // Accumulate spread deductions from all spread maintenance events active in this year
       for (const evt of (input.maintenanceEvents ?? [])) {
-        if (evt.type === "spread" && year >= evt.year && year < evt.year + evt.spreadYears) {
+        const isAfaAddition = acquisitionMaintenanceExceeded && evt.year >= 1 && evt.year <= 3;
+        if (!isAfaAddition && evt.type === "spread" && year >= evt.year && year < evt.year + evt.spreadYears) {
           maintenanceSpreadDeduction += evt.amount / evt.spreadYears;
         }
       }
@@ -671,13 +687,19 @@ export function calculateProjection(input) {
     let privateMaintCashOut = 0;
     let privateMaintFullDeduction = 0;
     let privateMaintSpreadDeduction = 0;
+    let privateMaintAfaAddition = 0;
     let privateMaintEtfSaleGross = 0;
     let privateMaintEtfSaleTax = 0;
     let privateMaintEtfSaleNet = 0;
 
     for (const evt of (input.maintenanceEvents ?? []).filter((e) => e.year === year)) {
       privateMaintCashOut += evt.amount;
-      if (evt.type === "full") {
+      const isAfaAddition = acquisitionMaintenanceExceeded && evt.year >= 1 && evt.year <= 3;
+      if (isAfaAddition) {
+        privateMaintAfaAddition += evt.amount;
+        privateEffectiveDepreciableBase += evt.amount;
+        privateRemainingDepreciableBuilding += evt.amount;
+      } else if (evt.type === "full") {
         privateMaintFullDeduction += evt.amount;
       }
       // "spread" events are handled below
@@ -685,7 +707,8 @@ export function calculateProjection(input) {
 
     // Accumulate spread deductions from all spread maintenance events active in this year
     for (const evt of (input.maintenanceEvents ?? [])) {
-      if (evt.type === "spread" && year >= evt.year && year < evt.year + evt.spreadYears) {
+      const isAfaAddition = acquisitionMaintenanceExceeded && evt.year >= 1 && evt.year <= 3;
+      if (!isAfaAddition && evt.type === "spread" && year >= evt.year && year < evt.year + evt.spreadYears) {
         privateMaintSpreadDeduction += evt.amount / evt.spreadYears;
       }
     }
@@ -1082,6 +1105,7 @@ export function calculateProjection(input) {
       guvMaintenanceCashOut: maintenanceCashOut,
       guvMaintenanceFullDeduction: maintenanceFullDeduction,
       guvMaintenanceSpreadDeduction: maintenanceSpreadDeduction,
+      guvMaintenanceAfaAddition: maintenanceAfaAddition,
       guvMaintenanceEtfSaleGross: maintenanceEtfSaleGross,
       guvMaintenanceEtfSaleTax: maintenanceEtfSaleTax,
       guvMaintenanceEtfSaleNet: maintenanceEtfSaleNet,
@@ -1128,7 +1152,7 @@ export function calculateProjection(input) {
       compareMaintenanceCashOut: privateMaintCashOut,
       compareMaintenanceFullDeduction: privateMaintFullDeduction,
       compareMaintenanceSpreadDeduction: privateMaintSpreadDeduction,
-      compareMaintenanceAfaAddition: 0,
+      compareMaintenanceAfaAddition: privateMaintAfaAddition,
       compareMaintenanceEtfSaleGross: privateMaintEtfSaleGross,
       compareMaintenanceEtfSaleTax: privateMaintEtfSaleTax,
       compareMaintenanceEtfSaleNet: privateMaintEtfSaleNet,
@@ -1223,6 +1247,10 @@ export function calculateProjection(input) {
         ? DEGRESSIVE_AFA_RATE
         : input.depreciationRate),
     propertyExitComparison,
+    acquisitionMaintenanceLimit,
+    acquisitionMaintenanceFirst3YearsTotal,
+    acquisitionMaintenanceExceeded,
+    acquisitionMaintenanceExcessAmount,
     rows,
   };
 }

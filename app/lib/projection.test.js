@@ -2067,3 +2067,81 @@ describe("10-year gift tax allowance renewal (§ 14 ErbStG)", () => {
     ]);
   });
 });
+
+describe("acquisition-related production costs (§ 6 Abs. 1 Nr. 1a EStG)", () => {
+  it("moves 16 % maintenance in year 2 to the depreciation base", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        loanAmount: "0",
+        buildingValue: "200000",
+        landValue: "100000",
+        realEstateTaxRate: "0",
+        depreciationRate: "2",
+        projectionYears: "5",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+      false,
+      false,
+      false,
+      [{ year: 2, amount: 32000, type: "full", spreadYears: 1 }], // 16 % of 200,000
+    );
+    const result = calculateProjection(input);
+
+    expect(result.acquisitionMaintenanceExceeded).toBe(true);
+    expect(result.acquisitionMaintenanceExcessAmount).toBeCloseTo(2000, 2);
+    expect(result.rows[2].guvMaintenanceFullDeduction).toBe(0);
+    expect(result.rows[2].guvMaintenanceAfaAddition).toBeCloseTo(32000, 2);
+    expect(result.rows[2].guvDepreciation).toBeCloseTo((200000 + 32000) * 0.02, 2);
+    expect(result.rows[2].compareMaintenanceFullDeduction).toBe(0);
+    expect(result.rows[2].compareMaintenanceAfaAddition).toBeCloseTo(32000, 2);
+  });
+
+  it("keeps immediate deduction for 14 % maintenance in year 2", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        loanAmount: "0",
+        buildingValue: "200000",
+        landValue: "100000",
+        realEstateTaxRate: "0",
+        depreciationRate: "2",
+        projectionYears: "5",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+      false,
+      false,
+      false,
+      [{ year: 2, amount: 28000, type: "full", spreadYears: 1 }], // 14 % of 200,000
+    );
+    const result = calculateProjection(input);
+
+    expect(result.acquisitionMaintenanceExceeded).toBe(false);
+    expect(result.acquisitionMaintenanceExcessAmount).toBe(0);
+    expect(result.rows[2].guvMaintenanceFullDeduction).toBeCloseTo(28000, 2);
+    expect(result.rows[2].guvMaintenanceAfaAddition).toBe(0);
+    expect(result.rows[2].guvDepreciation).toBeCloseTo(200000 * 0.02, 2);
+  });
+});

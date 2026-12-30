@@ -3421,6 +3421,15 @@ export default function Home() {
                   Bitte korrigieren Sie die rot markierten Instandhaltungseinträge (Jahr ≥ 1, Betrag &gt; 0, Verteilungsjahre 1–5).
                 </p>
               )}
+              {result.acquisitionMaintenanceExceeded && (
+                <p className={styles.validationMessage}>
+                  Hinweis (§ 6 Abs. 1 Nr. 1a EStG): Instandhaltungen in den ersten 3 Jahren (
+                  {formatCurrency(result.acquisitionMaintenanceFirst3YearsTotal)}) überschreiten die
+                  15-%-Grenze ({formatCurrency(result.acquisitionMaintenanceLimit)}) um{" "}
+                  {formatCurrency(result.acquisitionMaintenanceExcessAmount)} und werden als
+                  anschaffungsnahe Herstellungskosten über die AfA abgeschrieben.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={handleAddMaintenanceEvent}

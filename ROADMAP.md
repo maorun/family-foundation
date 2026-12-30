@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Acquisition-related production costs
-
-- **Rank:** Feature model. Total 29/40 (use 6, tax 9, harmony 7, safety 7). Effort S. Estimate.
-- **Area:** real-estate, tax.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The app deducts maintenance in full or over several years. If the maintenance in the first 3 years is more than 15 % of the building value, § 6 Abs. 1 Nr. 1a EStG adds it to the building cost. The app then overstates the tax saving.
-- **Goal:** Check the 15 % limit for maintenance events in the first 3 years. Add the costs to the depreciation base when the limit is exceeded. Show a warning with the amount above the limit.
-- **Acceptance test:** A unit test with 16 % maintenance in year 2 moves the cost to the depreciation base. A unit test with 14 % keeps the immediate deduction.
-
 ### Direct shares in the foundation
 
 - **Rank:** Feature model. Total 29/40 (use 7, tax 9, harmony 6, safety 7). Effort M. Estimate.

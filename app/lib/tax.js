@@ -189,3 +189,51 @@ export function suggest10YearEndowmentPlan({ projectionYears, allowance, donorCo
     amount: Math.max(0, allowance) * Math.max(1, donorCount),
   }));
 }
+
+/**
+ * Berechnet KSt (+ SolZ) und Gewerbesteuer für Direktaktien in der Stiftung
+ * gemäß § 8b KStG und § 9 Nr. 2a GewStG.
+ *
+ * @param {{
+ *   dividendGross?: number,
+ *   capitalGainGross?: number,
+ *   holdingPercent?: number,
+ *   gewerbesteuerRate?: number,
+ *   kstCombinedRate?: number,
+ * }} params
+ */
+export function calculateDirectShareTaxes({
+  dividendGross = 0,
+  capitalGainGross = 0,
+  holdingPercent = 10,
+  gewerbesteuerRate = 0,
+  kstCombinedRate = KST_COMBINED_RATE,
+}) {
+  const safeDiv = Math.max(0, dividendGross);
+  const safeGain = Math.max(0, capitalGainGross);
+  const safeHolding = Math.max(0, holdingPercent);
+  const safeGewSt = Math.max(0, gewerbesteuerRate);
+
+  // Veräußerungsgewinne: 95 % steuerfrei (§ 8b Abs. 2, 3 KStG -> 5 % steuerpflichtig)
+  const taxableGainKst = safeGain * 0.05;
+  const gainKst = taxableGainKst * kstCombinedRate;
+  const gainGewSt = taxableGainKst * safeGewSt;
+
+  // Dividenden: >= 10 % Beteiligung -> 95 % steuerfrei; < 10 % -> 100 % steuerpflichtig (§ 8b Abs. 4 KStG)
+  const taxableDividendKst = safeHolding >= 10 ? safeDiv * 0.05 : safeDiv;
+  // Gewerbesteuer: < 15 % Beteiligung -> 100 % Hinzurechnung (§ 9 Nr. 2a GewStG)
+  const taxableDividendGewSt = safeHolding >= 15 ? safeDiv * 0.05 : safeDiv;
+
+  const dividendKst = taxableDividendKst * kstCombinedRate;
+  const dividendGewSt = taxableDividendGewSt * safeGewSt;
+
+  return {
+    gainKst,
+    gainGewSt,
+    dividendKst,
+    dividendGewSt,
+    totalKst: gainKst + dividendKst,
+    totalGewSt: gainGewSt + dividendGewSt,
+    totalTax: gainKst + gainGewSt + dividendKst + dividendGewSt,
+  };
+}

@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Direct shares in the foundation
-
-- **Rank:** Feature model. Total 29/40 (use 7, tax 9, harmony 6, safety 7). Effort M. Estimate.
-- **Area:** tax, etf.
-- **Code:** `app/lib/projection.js`, `app/lib/tax.js`, `app/page.js`.
-- **Problem:** A foundation that holds direct shares pays corporate tax on only 5 % of dividends and gains (§ 8b KStG). Dividends from holdings below 10 % are fully taxable (§ 8b Abs. 4 KStG). The app models only ETFs and cannot show this advantage.
-- **Goal:** Add a direct share portfolio with dividend yield, price growth, and holding size. Apply § 8b KStG to gains and to dividends from holdings of 10 % or more. Apply the trade tax addition for holdings below 15 %.
-- **Acceptance test:** A unit test checks the tax on a gain with the 95 % exemption. A unit test checks that a dividend from a 5 % holding is fully taxable.
-
 ### Best year to sell the property
 
 - **Rank:** Feature model. Total 29/40 (use 8, tax 6, harmony 7, safety 8). Effort M. Estimate.

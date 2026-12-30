@@ -67,6 +67,21 @@ export function normalizeConfig(rawConfig = {}) {
       safeConfig.destinatarPersonalTaxRate !== undefined
         ? String(safeConfig.destinatarPersonalTaxRate)
         : "14",
+    includeDirectShares: Boolean(safeConfig.includeDirectShares ?? false),
+    directShareAmount:
+      safeConfig.directShareAmount !== undefined ? String(safeConfig.directShareAmount) : "100000",
+    directShareDividendYield:
+      safeConfig.directShareDividendYield !== undefined
+        ? String(safeConfig.directShareDividendYield)
+        : "3",
+    directSharePriceGrowth:
+      safeConfig.directSharePriceGrowth !== undefined
+        ? String(safeConfig.directSharePriceGrowth)
+        : "5",
+    directShareHoldingPercent:
+      safeConfig.directShareHoldingPercent !== undefined
+        ? String(safeConfig.directShareHoldingPercent)
+        : "10",
     destinatarProfiles: Array.isArray(safeConfig.destinatarProfiles)
       ? safeConfig.destinatarProfiles.map((p, idx) => ({
           name: typeof p?.name === "string" ? p.name : `Destinatär ${idx + 1}`,

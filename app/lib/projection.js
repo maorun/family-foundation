@@ -20,6 +20,7 @@ import {
   computePartialEtfSaleWithLoss,
 } from "./etf";
 import {
+  calculateDirectShareTaxes,
   calculateEffectiveDestinatarTaxRate,
   calculateGiftTaxByBrackets,
   calculateGiftTaxWith10YearAggregation,
@@ -248,6 +249,15 @@ export function calculateProjection(input) {
 
   // In deferred mode: start with equity only (no loan taken, no property bought yet)
   let foundationCash = deferredPurchase ? input.initialCapital - giftTax - foundationEffectiveSetupCost : initialCash;
+  const directShareConfig = input.directSharePortfolio;
+  const directShareEnabled = Boolean(
+    directShareConfig?.enabled && (directShareConfig?.initialAmount ?? 0) > 0,
+  );
+  let foundationDirectShareBalance = directShareEnabled
+    ? Math.min(Math.max(0, directShareConfig.initialAmount), Math.max(0, foundationCash))
+    : 0;
+  let foundationDirectShareBasis = foundationDirectShareBalance;
+  foundationCash -= foundationDirectShareBalance;
   let foundationEtfBalance = 0;
   let foundationEtfContributions = 0;
   let foundationEtfTaxedGains = 0;
@@ -334,8 +344,8 @@ export function calculateProjection(input) {
       foundationEtfDeficitSaleNet: 0,
       taxableResult: -giftTax - foundationEffectiveSetupCost,
       foundationWealth: deferredPurchase
-        ? foundationCash
-        : foundationCash + propertyValue - remainingLoan,
+        ? foundationCash + foundationDirectShareBalance
+        : foundationCash + foundationDirectShareBalance + propertyValue - remainingLoan,
       remainingLoan,
       personNetCashFlow: 0,
       personAssetPosition: deferredPurchase ? personCash : remainingLoan + personCash,
@@ -347,8 +357,12 @@ export function calculateProjection(input) {
       personalTaxRate: getPersonalTaxRateForYear(input.personalTaxSteps, 1),
       // Bilanz Jahr 0
       buildingBookValue: buildingBookValue0,
-      totalAssets: deferredPurchase ? foundationCash : foundationCash + buildingBookValue0,
-      equity: deferredPurchase ? foundationCash : foundationCash + buildingBookValue0 - remainingLoan,
+      totalAssets: deferredPurchase
+        ? foundationCash + foundationDirectShareBalance
+        : foundationCash + foundationDirectShareBalance + buildingBookValue0,
+      equity: deferredPurchase
+        ? foundationCash + foundationDirectShareBalance
+        : foundationCash + foundationDirectShareBalance + buildingBookValue0 - remainingLoan,
       // Erbersatzsteuer
       erbsTriggeredAmount: 0,
       erbsInstallmentShare: 0,
@@ -417,6 +431,10 @@ export function calculateProjection(input) {
       compareEtfDistributionTax: 0,
       etfOnlyEtfDistributionTax: 0,
       selfUseEtfDistributionTax: 0,
+      foundationDirectShareBalance,
+      foundationDirectShareLiquidationValue: foundationDirectShareBalance,
+      directShareDividendKst: 0,
+      directShareDividendGewSt: 0,
     },
   ];
 
@@ -761,6 +779,36 @@ export function calculateProjection(input) {
       ? buildingDepreciableValue + landBookBase
       : 0;
 
+    // Direktaktien (§ 8b KStG / § 9 Nr. 2a GewStG)
+    let directShareDividendKst = 0;
+    let directShareDividendGewSt = 0;
+    let foundationDirectShareLiquidationValue = foundationDirectShareBalance;
+    if (directShareEnabled && foundationDirectShareBalance > 0) {
+      const dividendGross =
+        foundationDirectShareBalance * Math.max(0, directShareConfig.dividendYield ?? 0);
+      const priceGrowth =
+        foundationDirectShareBalance * Math.max(0, directShareConfig.priceGrowthRate ?? 0);
+      const divTaxes = calculateDirectShareTaxes({
+        dividendGross,
+        capitalGainGross: 0,
+        holdingPercent: directShareConfig.holdingPercent ?? 10,
+        gewerbesteuerRate: input.gewerbesteuerRate ?? 0,
+      });
+      directShareDividendKst = divTaxes.dividendKst;
+      directShareDividendGewSt = divTaxes.dividendGewSt;
+      const dividendNet = dividendGross - directShareDividendKst - directShareDividendGewSt;
+      foundationDirectShareBalance += priceGrowth + dividendNet;
+      foundationDirectShareBasis += dividendNet;
+      const unrealizedGain = Math.max(0, foundationDirectShareBalance - foundationDirectShareBasis);
+      const liquidationTax = calculateDirectShareTaxes({
+        dividendGross: 0,
+        capitalGainGross: unrealizedGain,
+        holdingPercent: directShareConfig.holdingPercent ?? 10,
+        gewerbesteuerRate: input.gewerbesteuerRate ?? 0,
+      }).totalTax;
+      foundationDirectShareLiquidationValue = foundationDirectShareBalance - liquidationTax;
+    }
+
     // Erbersatzsteuer: Auslösung alle 30 Jahre (frühestens Jahr 30, nie Jahr 0)
     const erbersatzInstallment = input.erbersatzInstallment ?? true;
     let erbsTriggeredAmount = 0;
@@ -774,8 +822,14 @@ export function calculateProjection(input) {
         input.foundationEtfPartialExemptionRate,
       );
       const netWealthForErbs = foundationOwnsProperty
-        ? foundationCash + foundationEtfLiquidationForErbs + currentPropertyValue - remainingLoan
-        : foundationCash + foundationEtfLiquidationForErbs;
+        ? foundationCash +
+          foundationEtfLiquidationForErbs +
+          foundationDirectShareLiquidationValue +
+          currentPropertyValue -
+          remainingLoan
+        : foundationCash +
+          foundationEtfLiquidationForErbs +
+          foundationDirectShareLiquidationValue;
       const perChildTaxable = Math.max(
         0,
         netWealthForErbs / ERBERSATZ_CHILDREN - ERBERSATZ_CHILD_ALLOWANCE,
@@ -1082,6 +1136,7 @@ export function calculateProjection(input) {
       foundationWealth:
         foundationCash +
         foundationEtf.etfLiquidationValue +
+        foundationDirectShareLiquidationValue +
         (foundationOwnsProperty ? currentPropertyValue : 0) -
         remainingLoan -
         erbsRemainingLiability,
@@ -1127,10 +1182,15 @@ export function calculateProjection(input) {
       // Bilanz
       buildingDepreciableValue,
       buildingBookValue,
-      totalAssets: foundationCash + foundationEtf.etfLiquidationValue + buildingBookValue,
+      totalAssets:
+        foundationCash +
+        foundationEtf.etfLiquidationValue +
+        foundationDirectShareLiquidationValue +
+        buildingBookValue,
       equity:
         foundationCash +
         foundationEtf.etfLiquidationValue +
+        foundationDirectShareLiquidationValue +
         buildingBookValue -
         remainingLoan -
         erbsRemainingLiability,
@@ -1204,6 +1264,10 @@ export function calculateProjection(input) {
       compareEtfDistributionTax: compareEtf.etfDistributionTax,
       etfOnlyEtfDistributionTax: etfOnlyEtf.etfDistributionTax,
       selfUseEtfDistributionTax: selfUseEtf.etfDistributionTax,
+      foundationDirectShareBalance,
+      foundationDirectShareLiquidationValue,
+      directShareDividendKst,
+      directShareDividendGewSt,
     });
   }
 
@@ -1366,8 +1430,8 @@ export function calculateTaxBreakdown(
   for (const row of rows) {
     additionalGiftTax += row.additionalEndowmentGiftTax ?? 0;
     erbersatzsteuer += row.erbsInstallmentPaid ?? 0;
-    kst += row.guvKstAmount ?? 0;
-    gewerbesteuer += row.guvGewStAmount ?? 0;
+    kst += (row.guvKstAmount ?? 0) + (row.directShareDividendKst ?? 0);
+    gewerbesteuer += (row.guvGewStAmount ?? 0) + (row.directShareDividendGewSt ?? 0);
     foundationEtfTax +=
       (row.foundationVorabTax ?? 0) +
       (row.foundationEtfDistributionTax ?? 0) +
@@ -1499,7 +1563,9 @@ export function calculateStructureCostVsTaxSavings(
       (row.additionalEndowmentGiftTax ?? 0) +
       (row.erbsInstallmentPaid ?? 0) +
       (row.guvKstAmount ?? 0) +
+      (row.directShareDividendKst ?? 0) +
       (row.guvGewStAmount ?? 0) +
+      (row.directShareDividendGewSt ?? 0) +
       (row.foundationVorabTax ?? 0) +
       (row.foundationEtfDistributionTax ?? 0) +
       (row.foundationEtfSaleTax ?? 0) +

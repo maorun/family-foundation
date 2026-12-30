@@ -7,7 +7,7 @@ Ein deutschsprachiger Rechner zur modellhaften Vermögens- und Ergebnisplanung f
 - Schenkungsteuer zur Gründung anhand des Begünstigtenkreises, mit Freibeträgen sowie Stufentarif und Härtefallregelung nach §§ 15 und 19 ErbStG sowie optionalen späteren Zustiftungen (inkl. 10-Jahres-Zusammenrechnung & Freibetragserneuerung nach § 14 ErbStG)
 - Stiftungskapital, einmalige Gründungskosten, laufende Verwaltungskosten und Inflationsannahme
 - Privates Darlehen mit Zins, Tilgung oder optional endfälliger Rückzahlung sowie Fremdvergleichs-Zinsoptimierung
-- ETF-Anlage (thesaurierend oder ausschüttend mit Ausschüttungsrendite) und modellierte Besteuerung von Stiftung und privater Vergleichsperson
+- ETF-Anlage (thesaurierend oder ausschüttend mit Ausschüttungsrendite) sowie optionale Direktaktien in der Stiftung (§ 8b KStG) und modellierte Besteuerung von Stiftung und privater Vergleichsperson
 - Optional: Immobilie mit getrennten Gebäude- und Grundstückswerten, Grunderwerbsteuer nach Bundesland, Mieteinnahmen, linearer oder degressiver 5-%-AfA (§ 7 Abs. 5a EStG) und Instandhaltung (inkl. 15-%-Grenze für anschaffungsnahe Herstellungskosten nach § 6 Abs. 1 Nr. 1a EStG)
 - Optional: Ausschüttungen an Destinatäre (inkl. optimierter Aufteilung nach Sparer-Pauschbeträgen und Günstigerprüfung nach § 32d Abs. 6 EStG) und ein KfW-Darlehen im Vergleichsszenario zur Selbstnutzung
 - Vergleich von Stiftung und privaten Szenarien (ETF-Anlage, Vermietung oder Selbstnutzung), Vermögensverlauf, Jahresübersicht, Steueraufschlüsselung nach Steuerart (inkl. gestapeltem Balken und CSV-Export), Amortisation der Strukturkosten vs. Steuerersparnis und Sensitivitätsanalyse

@@ -122,6 +122,15 @@ function calculateResultFromConfig(config) {
       normalized.destinatarUseGuenstigerpruefung
         ? Math.max(0, parseNumber(normalized.destinatarPersonalTaxRate) ?? 0) / 100
         : null,
+      normalized.includeDirectShares
+        ? {
+            enabled: true,
+            initialAmount: Math.max(0, parseNumber(normalized.directShareAmount) ?? 0),
+            dividendYield: Math.max(0, parseNumber(normalized.directShareDividendYield) ?? 0) / 100,
+            priceGrowthRate: Math.max(0, parseNumber(normalized.directSharePriceGrowth) ?? 0) / 100,
+            holdingPercent: Math.max(0, parseNumber(normalized.directShareHoldingPercent) ?? 0),
+          }
+        : null,
     ),
   );
 }
@@ -154,6 +163,11 @@ function toScenarioConfig(state) {
     useCustomDistributionSplit: state.useCustomDistributionSplit,
     destinatarUseGuenstigerpruefung: state.destinatarUseGuenstigerpruefung,
     destinatarPersonalTaxRate: state.destinatarPersonalTaxRate,
+    includeDirectShares: state.includeDirectShares,
+    directShareAmount: state.directShareAmount,
+    directShareDividendYield: state.directShareDividendYield,
+    directSharePriceGrowth: state.directSharePriceGrowth,
+    directShareHoldingPercent: state.directShareHoldingPercent,
     destinatarProfiles: state.destinatarProfiles,
     additionalEndowments: state.additionalEndowments,
     maintenanceEvents: state.maintenanceEvents,
@@ -336,6 +350,11 @@ export default function Home() {
       useCustomDistributionSplit,
       destinatarUseGuenstigerpruefung,
       destinatarPersonalTaxRate,
+      includeDirectShares,
+      directShareAmount,
+      directShareDividendYield,
+      directSharePriceGrowth,
+      directShareHoldingPercent,
       destinatarProfiles,
       additionalEndowments,
       maintenanceEvents,
@@ -372,6 +391,11 @@ export default function Home() {
     useCustomDistributionSplit: false,
     destinatarUseGuenstigerpruefung: false,
     destinatarPersonalTaxRate: "14",
+    includeDirectShares: false,
+    directShareAmount: "100000",
+    directShareDividendYield: "3",
+    directSharePriceGrowth: "5",
+    directShareHoldingPercent: "10",
     destinatarProfiles: [
       { name: "Destinatär 1", allowance: "1000", ratio: "1", personalTaxRate: "" },
       { name: "Destinatär 2", allowance: "1000", ratio: "1", personalTaxRate: "" },
@@ -537,6 +561,11 @@ export default function Home() {
               useCustomDistributionSplit,
               destinatarUseGuenstigerpruefung,
               destinatarPersonalTaxRate,
+              includeDirectShares,
+              directShareAmount,
+              directShareDividendYield,
+              directSharePriceGrowth,
+              directShareHoldingPercent,
               destinatarProfiles,
               additionalEndowments,
               maintenanceEvents,
@@ -576,6 +605,11 @@ export default function Home() {
     useCustomDistributionSplit,
     destinatarUseGuenstigerpruefung,
     destinatarPersonalTaxRate,
+    includeDirectShares,
+    directShareAmount,
+    directShareDividendYield,
+    directSharePriceGrowth,
+    directShareHoldingPercent,
     destinatarProfiles,
     additionalEndowments,
     maintenanceEvents,
@@ -1498,6 +1532,26 @@ export default function Home() {
   function handleDestinatarPersonalTaxRateChange(value) {
     setState((currentState) => {
       const nextState = { ...currentState, destinatarPersonalTaxRate: value };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleDirectSharesToggle(checked) {
+    setState((currentState) => {
+      const nextState = { ...currentState, includeDirectShares: checked };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleDirectShareFieldChange(field, value) {
+    setState((currentState) => {
+      const nextState = { ...currentState, [field]: value };
       return {
         ...nextState,
         result: calculateResultFromConfig(toScenarioConfig(nextState)),
@@ -2638,6 +2692,96 @@ export default function Home() {
               </div>
             );
           })()}
+          <div className={styles.checkboxRow}>
+            <input
+              id="includeDirectShares"
+              type="checkbox"
+              checked={includeDirectShares}
+              onChange={(event) => handleDirectSharesToggle(event.target.checked)}
+              className={styles.checkbox}
+            />
+            <label htmlFor="includeDirectShares" className={styles.checkboxLabel}>
+              Direktaktien in der Stiftung (§ 8b KStG: 95 % Steuerbefreiung auf Veräußerungsgewinne &amp; Beteiligungen ≥ 10 %)
+            </label>
+          </div>
+          {includeDirectShares && (
+            <div className={styles.realEstateFields}>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="directShareAmount" className={styles.fieldLabel}>
+                    Anlagebetrag Direktaktien (€)
+                  </label>
+                  <input
+                    id="directShareAmount"
+                    type="number"
+                    min="0"
+                    step="5000"
+                    value={directShareAmount}
+                    onChange={(event) =>
+                      handleDirectShareFieldChange("directShareAmount", event.target.value)
+                    }
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="directShareDividendYield" className={styles.fieldLabel}>
+                    Dividendenrendite p.a. (%)
+                  </label>
+                  <input
+                    id="directShareDividendYield"
+                    type="number"
+                    min="0"
+                    max="30"
+                    step="0.1"
+                    value={directShareDividendYield}
+                    onChange={(event) =>
+                      handleDirectShareFieldChange("directShareDividendYield", event.target.value)
+                    }
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="directSharePriceGrowth" className={styles.fieldLabel}>
+                    Kurssteigerung p.a. (%)
+                  </label>
+                  <input
+                    id="directSharePriceGrowth"
+                    type="number"
+                    min="0"
+                    max="30"
+                    step="0.1"
+                    value={directSharePriceGrowth}
+                    onChange={(event) =>
+                      handleDirectShareFieldChange("directSharePriceGrowth", event.target.value)
+                    }
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="directShareHoldingPercent" className={styles.fieldLabel}>
+                    Beteiligungsquote (%)
+                  </label>
+                  <input
+                    id="directShareHoldingPercent"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={directShareHoldingPercent}
+                    onChange={(event) =>
+                      handleDirectShareFieldChange("directShareHoldingPercent", event.target.value)
+                    }
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <p className={styles.hint}>
+                § 8b KStG: Veräußerungsgewinne sind zu 95 % steuerfrei; Dividenden sind ab 10 %
+                Beteiligung zu 95 % KSt-befreit (darunter 100 % KSt-pflichtig). Gewerbesteuerliche
+                Hinzurechnung gilt bei Beteiligungen unter 15 % (§ 9 Nr. 2a GewStG).
+              </p>
+            </div>
+          )}
           <div className={styles.checkboxRow}>
             <input
               id="includeRealEstate"

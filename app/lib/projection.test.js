@@ -11,6 +11,7 @@ import {
   applyEtfYear,
   calculateAbgeltungsteuerWithChurchTax,
   calculateBreakEvenYear,
+  calculateDirectShareTaxes,
   calculateDistributingVsAccumulatingComparison,
   calculateEffectiveDestinatarTaxRate,
   calculateGiftTaxByBrackets,
@@ -2143,5 +2144,48 @@ describe("acquisition-related production costs (§ 6 Abs. 1 Nr. 1a EStG)", () =>
     expect(result.rows[2].guvMaintenanceFullDeduction).toBeCloseTo(28000, 2);
     expect(result.rows[2].guvMaintenanceAfaAddition).toBe(0);
     expect(result.rows[2].guvDepreciation).toBeCloseTo(200000 * 0.02, 2);
+  });
+});
+
+describe("direct shares in the foundation (§ 8b KStG / § 9 Nr. 2a GewStG)", () => {
+  it("applies 95 % exemption on capital gains and taxes dividends < 10 % fully", () => {
+    // Gain of 100,000 -> only 5,000 taxable @ 15.825 % = 791.25
+    const gainTax = calculateDirectShareTaxes({
+      dividendGross: 0,
+      capitalGainGross: 100000,
+      holdingPercent: 1,
+      gewerbesteuerRate: 0,
+    });
+    expect(gainTax.gainKst).toBeCloseTo(100000 * 0.05 * 0.15825, 2);
+
+    // Dividend of 10,000 from 5 % holding -> 100 % taxable for KSt AND GewSt
+    const smallHoldingDiv = calculateDirectShareTaxes({
+      dividendGross: 10000,
+      capitalGainGross: 0,
+      holdingPercent: 5,
+      gewerbesteuerRate: 0.14,
+    });
+    expect(smallHoldingDiv.dividendKst).toBeCloseTo(10000 * 0.15825, 2);
+    expect(smallHoldingDiv.dividendGewSt).toBeCloseTo(10000 * 0.14, 2);
+
+    // Dividend of 10,000 from 12 % holding -> 95 % exempt for KSt, 100 % taxable for GewSt (< 15 %)
+    const midHoldingDiv = calculateDirectShareTaxes({
+      dividendGross: 10000,
+      capitalGainGross: 0,
+      holdingPercent: 12,
+      gewerbesteuerRate: 0.14,
+    });
+    expect(midHoldingDiv.dividendKst).toBeCloseTo(10000 * 0.05 * 0.15825, 2);
+    expect(midHoldingDiv.dividendGewSt).toBeCloseTo(10000 * 0.14, 2);
+
+    // Dividend of 10,000 from 15 % holding -> 95 % exempt for both KSt and GewSt
+    const largeHoldingDiv = calculateDirectShareTaxes({
+      dividendGross: 10000,
+      capitalGainGross: 0,
+      holdingPercent: 15,
+      gewerbesteuerRate: 0.14,
+    });
+    expect(largeHoldingDiv.dividendKst).toBeCloseTo(10000 * 0.05 * 0.15825, 2);
+    expect(largeHoldingDiv.dividendGewSt).toBeCloseTo(10000 * 0.05 * 0.14, 2);
   });
 });

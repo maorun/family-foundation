@@ -12,6 +12,7 @@ import {
   calculateAbgeltungsteuerWithChurchTax,
   calculateBreakEvenYear,
   calculateDistributingVsAccumulatingComparison,
+  calculateEffectiveDestinatarTaxRate,
   calculateGiftTaxByBrackets,
   calculateOptimalDistributionSplit,
   calculateProjection,
@@ -1922,5 +1923,101 @@ describe("calculateOptimalDistributionSplit", () => {
     expect(largerSplit.allocations[1].gross).toBeCloseTo(2000, 2);
     expect(largerSplit.allocations[2].gross).toBeCloseTo(1000, 2);
     expect(largerSplit.totalTax).toBeLessThanOrEqual(largerSplit.equalSplitTax);
+  });
+});
+
+describe("Günstigerprüfung for beneficiaries (§ 32d Abs. 6 EStG)", () => {
+  it("uses lower personal tax rate (14 %) instead of flat tax and caps at flat tax when above 25 %", () => {
+    expect(
+      calculateEffectiveDestinatarTaxRate({
+        flatTaxRate: 0.26375,
+        personalTaxRate: 0.14,
+        useGuenstigerpruefung: true,
+      }),
+    ).toBeCloseTo(0.14, 6);
+
+    expect(
+      calculateEffectiveDestinatarTaxRate({
+        flatTaxRate: 0.26375,
+        personalTaxRate: 0.42,
+        useGuenstigerpruefung: true,
+      }),
+    ).toBeCloseTo(0.26375, 6);
+
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        annualDistribution: "11000",
+        destinatarCount: "1",
+        destinatarSaverAllowance: "1000",
+        destinatarTaxRate: "26.375",
+      },
+      false,
+      true,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+
+    const flatSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        false,
+      ),
+    );
+    const lowPersonalSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        false,
+        false,
+        false,
+        false,
+        [],
+        false,
+        false,
+        1,
+        true,
+        [],
+        "linear",
+        [],
+        0,
+        [],
+        true,
+        0.14,
+      ),
+    );
+    const highPersonalSim = calculateProjection(
+      createProjectionInput(
+        validation.input,
+        getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+        false,
+        taxValidation.parsedSteps,
+        false,
+        false,
+        false,
+        false,
+        [],
+        false,
+        false,
+        1,
+        true,
+        [],
+        "linear",
+        [],
+        0,
+        [],
+        true,
+        0.42,
+      ),
+    );
+
+    expect(lowPersonalSim.rows[1].distributionTax).toBeCloseTo(10000 * 0.14, 2);
+    expect(lowPersonalSim.rows[1].distributionTax).toBeLessThan(flatSim.rows[1].distributionTax);
+    expect(highPersonalSim.rows[1].distributionTax).toBeCloseTo(flatSim.rows[1].distributionTax, 2);
   });
 });

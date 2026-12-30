@@ -110,3 +110,30 @@ export function calculateAbgeltungsteuerWithChurchTax(churchTaxRate = 0) {
   const baseEStRate = 0.25 / (1 + 0.25 * k);
   return baseEStRate * (1 + SOLZ_ON_KST + k);
 }
+
+/**
+ * Berechnet den effektiven Steuersatz für Destinatärszahlungen unter
+ * Berücksichtigung der Günstigerprüfung (§ 32d Abs. 6 EStG).
+ *
+ * @param {{
+ *   flatTaxRate: number,
+ *   personalTaxRate?: number | null,
+ *   useGuenstigerpruefung?: boolean,
+ * }} params
+ * @returns {number}
+ */
+export function calculateEffectiveDestinatarTaxRate({
+  flatTaxRate,
+  personalTaxRate = null,
+  useGuenstigerpruefung = false,
+}) {
+  if (
+    useGuenstigerpruefung &&
+    personalTaxRate !== null &&
+    personalTaxRate !== undefined &&
+    Number.isFinite(personalTaxRate)
+  ) {
+    return Math.min(flatTaxRate, Math.max(0, personalTaxRate));
+  }
+  return flatTaxRate;
+}

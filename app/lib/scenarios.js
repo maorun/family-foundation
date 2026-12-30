@@ -62,11 +62,17 @@ export function normalizeConfig(rawConfig = {}) {
     etfDistributionYield:
       safeConfig.etfDistributionYield !== undefined ? String(safeConfig.etfDistributionYield) : "2",
     useCustomDistributionSplit: Boolean(safeConfig.useCustomDistributionSplit ?? false),
+    destinatarUseGuenstigerpruefung: Boolean(safeConfig.destinatarUseGuenstigerpruefung ?? false),
+    destinatarPersonalTaxRate:
+      safeConfig.destinatarPersonalTaxRate !== undefined
+        ? String(safeConfig.destinatarPersonalTaxRate)
+        : "14",
     destinatarProfiles: Array.isArray(safeConfig.destinatarProfiles)
       ? safeConfig.destinatarProfiles.map((p, idx) => ({
           name: typeof p?.name === "string" ? p.name : `Destinatär ${idx + 1}`,
           allowance: String(p?.allowance ?? "1000"),
           ratio: String(p?.ratio ?? "1"),
+          personalTaxRate: p?.personalTaxRate !== undefined ? String(p.personalTaxRate) : "",
         }))
       : [],
     additionalEndowments: Array.isArray(safeConfig.additionalEndowments)

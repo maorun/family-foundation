@@ -117,6 +117,10 @@ function calculateResultFromConfig(config) {
         ? Math.max(0, parseNumber(normalized.etfDistributionYield) ?? 0) / 100
         : 0,
       destinatarValidation.parsedProfiles,
+      normalized.destinatarUseGuenstigerpruefung,
+      normalized.destinatarUseGuenstigerpruefung
+        ? Math.max(0, parseNumber(normalized.destinatarPersonalTaxRate) ?? 0) / 100
+        : null,
     ),
   );
 }
@@ -147,6 +151,8 @@ function toScenarioConfig(state) {
     etfType: state.etfType,
     etfDistributionYield: state.etfDistributionYield,
     useCustomDistributionSplit: state.useCustomDistributionSplit,
+    destinatarUseGuenstigerpruefung: state.destinatarUseGuenstigerpruefung,
+    destinatarPersonalTaxRate: state.destinatarPersonalTaxRate,
     destinatarProfiles: state.destinatarProfiles,
     additionalEndowments: state.additionalEndowments,
     maintenanceEvents: state.maintenanceEvents,
@@ -327,6 +333,8 @@ export default function Home() {
       etfType,
       etfDistributionYield,
       useCustomDistributionSplit,
+      destinatarUseGuenstigerpruefung,
+      destinatarPersonalTaxRate,
       destinatarProfiles,
       additionalEndowments,
       maintenanceEvents,
@@ -361,9 +369,11 @@ export default function Home() {
     etfType: "accumulating",
     etfDistributionYield: "2",
     useCustomDistributionSplit: false,
+    destinatarUseGuenstigerpruefung: false,
+    destinatarPersonalTaxRate: "14",
     destinatarProfiles: [
-      { name: "Destinatär 1", allowance: "1000", ratio: "1" },
-      { name: "Destinatär 2", allowance: "1000", ratio: "1" },
+      { name: "Destinatär 1", allowance: "1000", ratio: "1", personalTaxRate: "" },
+      { name: "Destinatär 2", allowance: "1000", ratio: "1", personalTaxRate: "" },
     ],
     additionalEndowments: [],
     maintenanceEvents: [],
@@ -524,6 +534,8 @@ export default function Home() {
               etfType,
               etfDistributionYield,
               useCustomDistributionSplit,
+              destinatarUseGuenstigerpruefung,
+              destinatarPersonalTaxRate,
               destinatarProfiles,
               additionalEndowments,
               maintenanceEvents,
@@ -561,6 +573,8 @@ export default function Home() {
     etfType,
     etfDistributionYield,
     useCustomDistributionSplit,
+    destinatarUseGuenstigerpruefung,
+    destinatarPersonalTaxRate,
     destinatarProfiles,
     additionalEndowments,
     maintenanceEvents,
@@ -1470,6 +1484,26 @@ export default function Home() {
     });
   }
 
+  function handleDestinatarGuenstigerpruefungToggle(checked) {
+    setState((currentState) => {
+      const nextState = { ...currentState, destinatarUseGuenstigerpruefung: checked };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleDestinatarPersonalTaxRateChange(value) {
+    setState((currentState) => {
+      const nextState = { ...currentState, destinatarPersonalTaxRate: value };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
   function handleAddDestinatarProfile() {
     setState((currentState) => {
       const nextProfiles = [
@@ -1478,6 +1512,7 @@ export default function Home() {
           name: `Destinatär ${currentState.destinatarProfiles.length + 1}`,
           allowance: "1000",
           ratio: "1",
+          personalTaxRate: "",
         },
       ];
       const nextState = { ...currentState, destinatarProfiles: nextProfiles };
@@ -2785,6 +2820,39 @@ export default function Home() {
                     </div>
                     <div className={styles.checkboxRow}>
                       <input
+                        id="destinatarUseGuenstigerpruefung"
+                        type="checkbox"
+                        checked={destinatarUseGuenstigerpruefung}
+                        onChange={(event) =>
+                          handleDestinatarGuenstigerpruefungToggle(event.target.checked)
+                        }
+                        className={styles.checkbox}
+                      />
+                      <label htmlFor="destinatarUseGuenstigerpruefung" className={styles.checkboxLabel}>
+                        Günstigerprüfung (§ 32d Abs. 6 EStG) anwenden (niedrigerer persönlicher Steuersatz statt Abgeltungsteuer)
+                      </label>
+                    </div>
+                    {destinatarUseGuenstigerpruefung && !useCustomDistributionSplit && (
+                      <div className={styles.fieldGroup}>
+                        <label htmlFor="destinatarPersonalTaxRate" className={styles.fieldLabel}>
+                          Persönlicher Steuersatz der Destinatäre (%)
+                        </label>
+                        <input
+                          id="destinatarPersonalTaxRate"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={destinatarPersonalTaxRate}
+                          onChange={(event) =>
+                            handleDestinatarPersonalTaxRateChange(event.target.value)
+                          }
+                          className={styles.fieldInput}
+                        />
+                      </div>
+                    )}
+                    <div className={styles.checkboxRow}>
+                      <input
                         id="useCustomDistributionSplit"
                         type="checkbox"
                         checked={useCustomDistributionSplit}
@@ -2803,6 +2871,7 @@ export default function Home() {
                         totalGross: result.input.annualDistribution,
                         beneficiaries: parsedProfiles,
                         taxRate: result.input.destinatarTaxRate,
+                        useGuenstigerpruefung: destinatarUseGuenstigerpruefung,
                       });
                       return (
                         <div className={styles.taxStepsSection}>
@@ -2859,6 +2928,30 @@ export default function Home() {
                                   }
                                   className={styles.taxStepInput}
                                 />
+                                {destinatarUseGuenstigerpruefung && (
+                                  <>
+                                    <label htmlFor={`destTax_${index}`} className={styles.taxStepLabel}>
+                                      Pers. Steuersatz (%)
+                                    </label>
+                                    <input
+                                      id={`destTax_${index}`}
+                                      type="number"
+                                      min="0"
+                                      max="100"
+                                      step="0.5"
+                                      placeholder="25"
+                                      value={profile.personalTaxRate ?? ""}
+                                      onChange={(event) =>
+                                        handleDestinatarProfileChange(
+                                          index,
+                                          "personalTaxRate",
+                                          event.target.value,
+                                        )
+                                      }
+                                      className={styles.taxStepInput}
+                                    />
+                                  </>
+                                )}
                               </div>
                               <button
                                 type="button"

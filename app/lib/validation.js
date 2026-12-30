@@ -226,10 +226,15 @@ export function validateDestinatarProfiles(profiles) {
     const item = profiles[i];
     const allowance = parseNumber(String(item?.allowance ?? "1000"));
     const ratio = parseNumber(String(item?.ratio ?? "1"));
+    const rawPersonalRate = String(item?.personalTaxRate ?? "").trim();
+    const parsedPersonalRate = rawPersonalRate === "" ? null : parseNumber(rawPersonalRate);
 
     let valid = true;
     if (allowance === null || allowance < 0) valid = false;
     if (ratio === null || ratio < 0) valid = false;
+    if (rawPersonalRate !== "" && (parsedPersonalRate === null || parsedPersonalRate < 0 || parsedPersonalRate > 100)) {
+      valid = false;
+    }
 
     if (!valid) {
       invalidIndices.push(i);
@@ -238,6 +243,7 @@ export function validateDestinatarProfiles(profiles) {
         name: typeof item?.name === "string" && item.name.trim() ? item.name.trim() : `Destinatär ${i + 1}`,
         allowance,
         ratio,
+        personalTaxRate: parsedPersonalRate !== null ? parsedPersonalRate / 100 : null,
       });
     }
   }
@@ -264,6 +270,8 @@ export function createProjectionInput(
   additionalEndowments = [],
   etfDistributionYield = 0,
   destinatarProfiles = [],
+  destinatarUseGuenstigerpruefung = false,
+  destinatarPersonalTaxRate = null,
 ) {
   return {
     ...validatedInput,
@@ -285,6 +293,8 @@ export function createProjectionInput(
     additionalEndowments,
     etfDistributionYield,
     destinatarProfiles,
+    destinatarUseGuenstigerpruefung,
+    destinatarPersonalTaxRate,
   };
 }
 

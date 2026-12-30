@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Most favourable tax test for beneficiaries
-
-- **Rank:** Feature model. Total 30/40 (use 6, tax 9, harmony 8, safety 7). Effort S. Estimate.
-- **Area:** distributions, tax.
-- **Code:** `app/lib/tax.js`, `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The app taxes distributions with the flat 25 % capital gains tax. A beneficiary with a low personal tax rate can apply for the most favourable tax test (§ 32d Abs. 6 EStG). The app overstates the tax for students and retired persons.
-- **Goal:** Add an optional personal tax rate for each beneficiary. Use the lower value of the flat tax and the personal tax when the option is on.
-- **Acceptance test:** A unit test with a personal tax rate of 14 % gives a lower tax than the flat tax. A personal tax rate above 25 % gives the flat tax.
-
 ### Renewal of the gift tax allowance after 10 years
 
 - **Rank:** Feature model. Total 30/40 (use 8, tax 9, harmony 7, safety 6). Effort M. Estimate.

@@ -20,6 +20,7 @@ import {
   computePartialEtfSaleWithLoss,
 } from "./etf";
 import {
+  calculateEffectiveDestinatarTaxRate,
   calculateGiftTaxByBrackets,
   computePropertyExitComparison,
   getLoanInterestRateForYear,
@@ -88,11 +89,17 @@ export function calculateYearlyDepreciation({
  *
  * @param {{
  *   totalGross: number,
- *   beneficiaries: Array<{ name?: string, allowance: number, ratio: number }>,
+ *   beneficiaries: Array<{ name?: string, allowance: number, ratio: number, personalTaxRate?: number | null }>,
  *   taxRate: number,
+ *   useGuenstigerpruefung?: boolean,
  * }} params
  */
-export function calculateOptimalDistributionSplit({ totalGross, beneficiaries, taxRate }) {
+export function calculateOptimalDistributionSplit({
+  totalGross,
+  beneficiaries,
+  taxRate,
+  useGuenstigerpruefung = false,
+}) {
   const safeTotal = Math.max(0, totalGross);
   if (!Array.isArray(beneficiaries) || beneficiaries.length === 0 || safeTotal <= 0) {
     return {
@@ -117,11 +124,17 @@ export function calculateOptimalDistributionSplit({ totalGross, beneficiaries, t
     const gross = baseAllocations[idx] + remaining * share;
     const allowance = Math.max(0, b.allowance ?? 0);
     const taxable = Math.max(0, gross - allowance);
-    const tax = taxable * taxRate;
+    const effectiveRate = calculateEffectiveDestinatarTaxRate({
+      flatTaxRate: taxRate,
+      personalTaxRate: b.personalTaxRate ?? null,
+      useGuenstigerpruefung,
+    });
+    const tax = taxable * effectiveRate;
     return {
       name: b.name || `Destinatär ${idx + 1}`,
       allowance,
       ratio: Math.max(0, b.ratio ?? 0),
+      effectiveRate,
       gross,
       taxable,
       tax,
@@ -132,7 +145,12 @@ export function calculateOptimalDistributionSplit({ totalGross, beneficiaries, t
   const equalGross = safeTotal / beneficiaries.length;
   const equalSplitTax = beneficiaries.reduce((sum, b) => {
     const taxable = Math.max(0, equalGross - Math.max(0, b.allowance ?? 0));
-    return sum + taxable * taxRate;
+    const effectiveRate = calculateEffectiveDestinatarTaxRate({
+      flatTaxRate: taxRate,
+      personalTaxRate: b.personalTaxRate ?? null,
+      useGuenstigerpruefung,
+    });
+    return sum + taxable * effectiveRate;
   }, 0);
 
   const totalTax = allocations.reduce((sum, a) => sum + a.tax, 0);
@@ -775,18 +793,24 @@ export function calculateProjection(input) {
         foundationEtfTaxedGains *= (1 - distSale.fraction);
       }
 
-      // Steuer auf Destinatärsebene (§ 20 Abs. 1 Nr. 9 EStG; Abgeltungsteuer)
+      // Steuer auf Destinatärsebene (§ 20 Abs. 1 Nr. 9 EStG; Abgeltungsteuer oder Günstigerprüfung § 32d Abs. 6 EStG)
       if (Array.isArray(input.destinatarProfiles) && input.destinatarProfiles.length > 0) {
         const splitResult = calculateOptimalDistributionSplit({
           totalGross: distributionGross,
           beneficiaries: input.destinatarProfiles,
           taxRate: input.destinatarTaxRate,
+          useGuenstigerpruefung: Boolean(input.destinatarUseGuenstigerpruefung),
         });
         distributionTax = splitResult.totalTax;
       } else {
+        const effectiveRate = calculateEffectiveDestinatarTaxRate({
+          flatTaxRate: input.destinatarTaxRate,
+          personalTaxRate: input.destinatarPersonalTaxRate ?? null,
+          useGuenstigerpruefung: Boolean(input.destinatarUseGuenstigerpruefung),
+        });
         const perPersonGross = distributionGross / input.destinatarCount;
         const taxablePerPerson = Math.max(0, perPersonGross - input.destinatarSaverAllowance);
-        const taxPerPerson = taxablePerPerson * input.destinatarTaxRate;
+        const taxPerPerson = taxablePerPerson * effectiveRate;
         distributionTax = taxPerPerson * input.destinatarCount;
       }
       distributionNet = distributionGross - distributionTax;

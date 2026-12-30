@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Best year to sell the property
-
-- **Rank:** Feature model. Total 29/40 (use 8, tax 6, harmony 7, safety 8). Effort M. Estimate.
-- **Area:** real-estate, scenarios.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The app compares one exit year. The user cannot see which sale year gives the highest wealth after tax, costs, and the speculation period.
-- **Goal:** Calculate the wealth after a sale for each year of the period. Show the year with the highest wealth and a chart of the wealth for each sale year.
-- **Acceptance test:** A unit test with a fixed scenario returns the best sale year. In the private path, a sale after the 10-year period has no tax on the gain.
-
 ### Sonder-AfA for new rental housing
 
 - **Rank:** Feature model. Total 28/40 (use 6, tax 8, harmony 7, safety 7). Effort S. Estimate.

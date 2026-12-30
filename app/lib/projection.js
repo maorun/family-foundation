@@ -1720,6 +1720,62 @@ export function calculateDistributingVsAccumulatingComparison(
   };
 }
 
+/**
+ * Computes wealth after property sale (net of capital gains tax / § 23 EStG)
+ * for every year of the projection period and identifies the best sale year.
+ *
+ * @param {ReturnType<typeof calculateProjection>} result
+ */
+export function calculateBestPropertySaleYear(result) {
+  const rows = result?.rows ?? [];
+  const propertyValue = result?.propertyValue ?? 0;
+  if (rows.length <= 1 || propertyValue <= 0) {
+    return null;
+  }
+
+  const yearlySales = [];
+  let bestFoundationYear = null;
+  let bestPrivateYear = null;
+
+  for (let i = 1; i < rows.length; i += 1) {
+    const row = rows[i];
+    const exit = computePropertyExitComparison({
+      salePrice: row.propertyMarketValue ?? propertyValue,
+      foundationBookValue: row.buildingBookValue,
+      privateBookValue: row.privateBookValue,
+      exitYear: row.year,
+      personalTaxRate: row.personalTaxRate,
+    });
+    const foundationWealthAfterSale =
+      row.foundationWealth + row.personAssetPosition - exit.foundationCapitalGainsTax;
+    const privateWealthAfterSale = row.compareWealth - exit.privateCapitalGainsTax;
+
+    const entry = {
+      year: row.year,
+      foundationWealthAfterSale,
+      privateWealthAfterSale,
+      foundationSaleTax: exit.foundationCapitalGainsTax,
+      privateSaleTax: exit.privateCapitalGainsTax,
+      advantageAfterSale: foundationWealthAfterSale - privateWealthAfterSale,
+      isPrivateTaxFree: exit.isPrivateTaxFree,
+    };
+    yearlySales.push(entry);
+
+    if (!bestFoundationYear || foundationWealthAfterSale > bestFoundationYear.wealth) {
+      bestFoundationYear = { year: row.year, wealth: foundationWealthAfterSale };
+    }
+    if (!bestPrivateYear || privateWealthAfterSale > bestPrivateYear.wealth) {
+      bestPrivateYear = { year: row.year, wealth: privateWealthAfterSale };
+    }
+  }
+
+  return {
+    yearlySales,
+    bestFoundationYear,
+    bestPrivateYear,
+  };
+}
+
 export const DEFAULT_RESULT = calculateProjection({
   ...createProjectionInput(
     validateFormValues(getEffectiveFormValues(DEFAULT_FORM_VALUES, false), false).input,

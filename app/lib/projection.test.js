@@ -10,6 +10,7 @@ import {
   adjustForInflation,
   applyEtfYear,
   calculateAbgeltungsteuerWithChurchTax,
+  calculateBestPropertySaleYear,
   calculateBreakEvenYear,
   calculateDirectShareTaxes,
   calculateDistributingVsAccumulatingComparison,
@@ -2187,5 +2188,41 @@ describe("direct shares in the foundation (§ 8b KStG / § 9 Nr. 2a GewStG)", ()
     });
     expect(largeHoldingDiv.dividendKst).toBeCloseTo(10000 * 0.05 * 0.15825, 2);
     expect(largeHoldingDiv.dividendGewSt).toBeCloseTo(10000 * 0.05 * 0.14, 2);
+  });
+});
+
+describe("calculateBestPropertySaleYear", () => {
+  it("computes wealth after sale for each year, finds best years, and applies 0 private tax after year 10", () => {
+    const effective = getEffectiveFormValues(
+      {
+        ...DEFAULT_FORM_VALUES,
+        initialCapital: "600000",
+        loanAmount: "0",
+        buildingValue: "300000",
+        landValue: "100000",
+        projectionYears: "15",
+      },
+      true,
+      false,
+    );
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      true,
+    );
+    const result = calculateProjection(input);
+    const analysis = calculateBestPropertySaleYear(result);
+
+    expect(analysis).not.toBeNull();
+    expect(analysis.yearlySales).toHaveLength(15);
+    expect(analysis.yearlySales[9].isPrivateTaxFree).toBe(false); // Year 10
+    expect(analysis.yearlySales[10].isPrivateTaxFree).toBe(true); // Year 11
+    expect(analysis.yearlySales[10].privateSaleTax).toBe(0);
+    expect(analysis.bestFoundationYear.year).toBeGreaterThanOrEqual(1);
+    expect(analysis.bestPrivateYear.year).toBeGreaterThanOrEqual(11);
   });
 });

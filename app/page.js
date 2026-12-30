@@ -30,6 +30,7 @@ import {
   SOLZ_ON_KST,
   adjustForInflation,
   calculateAbgeltungsteuerWithChurchTax,
+  calculateBestPropertySaleYear,
   calculateBreakEvenYear,
   calculateDistributingVsAccumulatingComparison,
   calculateOptimalDistributionSplit,
@@ -3701,6 +3702,75 @@ export default function Home() {
             </div>
           </section>
         )}
+
+        {includeRealEstate && result.propertyValue > 0 && (() => {
+          const saleAnalysis = calculateBestPropertySaleYear(result);
+          if (!saleAnalysis || saleAnalysis.yearlySales.length === 0) return null;
+          const allVals = saleAnalysis.yearlySales.flatMap((s) => [
+            s.foundationWealthAfterSale,
+            s.privateWealthAfterSale,
+          ]);
+          const minVal = Math.min(...allVals);
+          const maxVal = Math.max(...allVals);
+          const range = Math.max(1, maxVal - minVal);
+          const w = 720;
+          const h = 200;
+          const pad = 28;
+          const toX = (idx) =>
+            pad +
+            (saleAnalysis.yearlySales.length <= 1
+              ? 0
+              : (idx / (saleAnalysis.yearlySales.length - 1)) * (w - 2 * pad));
+          const toY = (val) => h - pad - ((val - minVal) / range) * (h - 2 * pad);
+          const fPath = saleAnalysis.yearlySales
+            .map((s, idx) => `${idx === 0 ? "M" : "L"}${toX(idx).toFixed(1)},${toY(s.foundationWealthAfterSale).toFixed(1)}`)
+            .join(" ");
+          const pPath = saleAnalysis.yearlySales
+            .map((s, idx) => `${idx === 0 ? "M" : "L"}${toX(idx).toFixed(1)},${toY(s.privateWealthAfterSale).toFixed(1)}`)
+            .join(" ");
+
+          return (
+            <section className={styles.panel}>
+              <h2>Optimales Verkaufsjahr Immobilie (§ 23 EStG)</h2>
+              <p className={styles.hint}>
+                Gesamtvermögen nach fiktivem Immobilienverkauf (abzüglich Veräußerungssteuer) je
+                Verkaufsjahr. Privat entfällt die Steuer ab Jahr 11 (Ende der 10-jährigen
+                Spekulationsfrist).
+              </p>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Bestes Verkaufsjahr Stiftungspfad</h3>
+                  <div className={styles.value}>
+                    Jahr {saleAnalysis.bestFoundationYear?.year}
+                  </div>
+                  <div>
+                    Vermögen nach Verkauf:{" "}
+                    <strong>{formatCurrency(saleAnalysis.bestFoundationYear?.wealth ?? 0)}</strong>
+                  </div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Bestes Verkaufsjahr Privat</h3>
+                  <div className={styles.value}>
+                    Jahr {saleAnalysis.bestPrivateYear?.year}
+                  </div>
+                  <div>
+                    Vermögen nach Verkauf:{" "}
+                    <strong>{formatCurrency(saleAnalysis.bestPrivateYear?.wealth ?? 0)}</strong>
+                  </div>
+                </article>
+              </div>
+              <svg
+                viewBox={`0 0 ${w} ${h}`}
+                className={styles.chartSvg}
+                role="img"
+                aria-label="Vermögen nach Immobilienverkauf je Verkaufsjahr"
+              >
+                <path d={fPath} fill="none" stroke="#0f766e" strokeWidth="2.5" />
+                <path d={pPath} fill="none" stroke="#2563eb" strokeWidth="2.5" strokeDasharray="5 4" />
+              </svg>
+            </section>
+          );
+        })()}
 
         <SensitivityPanel
           projectionYears={result.input.projectionYears}

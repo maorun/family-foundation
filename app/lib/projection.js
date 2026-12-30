@@ -22,6 +22,7 @@ import {
 import {
   calculateEffectiveDestinatarTaxRate,
   calculateGiftTaxByBrackets,
+  calculateGiftTaxWith10YearAggregation,
   computePropertyExitComparison,
   getLoanInterestRateForYear,
   getPersonalTaxRateForYear,
@@ -178,10 +179,38 @@ export function calculateProjection(input) {
   const taxableGiftBase = perDonorTaxableBase * donorCount;
   const giftTax =
     calculateGiftTaxByBrackets(perDonorTaxableBase, input.giftTaxClass) * donorCount;
-  const donorRemainingAllowance = [
-    Math.max(0, perDonorAllowance - perDonorCapital),
-    Math.max(0, perDonorAllowance - (donorCount === 2 ? perDonorCapital : 0)),
+  const additionalEndowments = input.additionalEndowments ?? [];
+  const donor1Gifts = [
+    { year: 0, amount: perDonorCapital, _isInitial: true },
+    ...additionalEndowments
+      .filter((e) => e.donor !== 2)
+      .map((e) => ({ year: e.year, amount: e.amount, _isInitial: false })),
   ];
+  const donor2Gifts = [
+    { year: 0, amount: donorCount === 2 ? perDonorCapital : 0, _isInitial: true },
+    ...additionalEndowments
+      .filter((e) => e.donor === 2)
+      .map((e) => ({ year: e.year, amount: e.amount, _isInitial: false })),
+  ];
+  const donor1Aggregated = calculateGiftTaxWith10YearAggregation({
+    gifts: donor1Gifts,
+    allowance: perDonorAllowance,
+    taxClass: input.giftTaxClass,
+  });
+  const donor2Aggregated = calculateGiftTaxWith10YearAggregation({
+    gifts: donor2Gifts,
+    allowance: perDonorAllowance,
+    taxClass: input.giftTaxClass,
+  });
+  // Map year -> list of { amount, taxPaid } for year >= 1 (skipping the initial year-0 entry at index 0)
+  const additionalEndowmentsByYear = new Map();
+  for (const list of [donor1Aggregated.slice(1), donor2Aggregated.slice(1)]) {
+    for (const item of list) {
+      const arr = additionalEndowmentsByYear.get(item.year) ?? [];
+      arr.push({ amount: item.amount, taxPaid: item.taxPaid });
+      additionalEndowmentsByYear.set(item.year, arr);
+    }
+  }
   const realEstateTax = propertyValue * input.realEstateTaxRate;
 
   // Grunderwerbsteuer aufgeteilt auf Gebäude und Grundstück (proportional zum Kaufpreis)
@@ -393,12 +422,8 @@ export function calculateProjection(input) {
     let additionalEndowmentGross = 0;
     let additionalEndowmentGiftTax = 0;
     let additionalEndowmentNet = 0;
-    for (const endowment of (input.additionalEndowments ?? []).filter((e) => e.year === year)) {
-      const donorIdx = endowment.donor === 2 ? 1 : 0;
-      const remAllow = donorRemainingAllowance[donorIdx];
-      const taxable = Math.max(0, endowment.amount - remAllow);
-      donorRemainingAllowance[donorIdx] = Math.max(0, remAllow - endowment.amount);
-      const endowmentTax = calculateGiftTaxByBrackets(taxable, input.giftTaxClass);
+    for (const endowment of additionalEndowmentsByYear.get(year) ?? []) {
+      const endowmentTax = endowment.taxPaid;
       const netAmount = endowment.amount - endowmentTax;
       additionalEndowmentGross += endowment.amount;
       additionalEndowmentGiftTax += endowmentTax;

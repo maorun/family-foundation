@@ -137,3 +137,55 @@ export function calculateEffectiveDestinatarTaxRate({
   }
   return flatTaxRate;
 }
+
+/**
+ * Berechnet die Schenkungsteuer für mehrere Zuwendungen desselben Stifters
+ * unter Zusammenrechnung innerhalb von 10 Jahren (§ 14 Abs. 1 ErbStG).
+ *
+ * @param {{
+ *   gifts: Array<{ year: number, amount: number }>,
+ *   allowance: number,
+ *   taxClass: "I" | "II" | "III",
+ * }} params
+ */
+export function calculateGiftTaxWith10YearAggregation({ gifts, allowance, taxClass }) {
+  const sorted = [...(gifts ?? [])].sort((a, b) => a.year - b.year);
+  const processed = [];
+
+  for (const gift of sorted) {
+    const priorInWindow = processed.filter((p) => gift.year - p.year <= 10);
+    const totalIn10YrWindow =
+      priorInWindow.reduce((sum, p) => sum + p.amount, 0) + Math.max(0, gift.amount);
+    const taxOnSum = calculateGiftTaxByBrackets(
+      Math.max(0, totalIn10YrWindow - Math.max(0, allowance)),
+      taxClass,
+    );
+    const taxPaidOnPrior = priorInWindow.reduce((sum, p) => sum + p.taxPaid, 0);
+    const taxPaid = Math.max(0, taxOnSum - taxPaidOnPrior);
+    processed.push({
+      year: gift.year,
+      amount: Math.max(0, gift.amount),
+      taxPaid,
+      totalIn10YrWindow,
+    });
+  }
+
+  return processed;
+}
+
+/**
+ * Schlägt einen Zustiftungsplan vor, der alle 10 Jahre (§ 14 ErbStG)
+ * den vollen Freibetrag steuerfrei ausschöpft.
+ *
+ * @param {{ projectionYears: number, allowance: number, donorCount?: number }} params
+ */
+export function suggest10YearEndowmentPlan({ projectionYears, allowance, donorCount = 1 }) {
+  const years = [];
+  for (let y = 11; y <= projectionYears; y += 11) {
+    years.push(y);
+  }
+  return years.map((year) => ({
+    year,
+    amount: Math.max(0, allowance) * Math.max(1, donorCount),
+  }));
+}

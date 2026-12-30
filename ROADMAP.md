@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Renewal of the gift tax allowance after 10 years
-
-- **Rank:** Feature model. Total 30/40 (use 8, tax 9, harmony 7, safety 6). Effort M. Estimate.
-- **Area:** tax, scenarios.
-- **Code:** `app/lib/tax.js`, `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The gift tax allowances become available again after 10 years (§ 14 ErbStG). The app does not add gifts in the 10-year period and does not show when a new allowance is available. Needs "Additional endowments over time".
-- **Goal:** Add all gifts from the same donor in a 10-year period. Calculate the gift tax on the sum and subtract the tax that the donor paid before. Suggest a payment plan that uses the full allowance every 10 years.
-- **Acceptance test:** A unit test with two gifts 5 years apart gives the tax on the sum. A unit test with two gifts 11 years apart uses the allowance two times.
-
 ### Acquisition-related production costs
 
 - **Rank:** Feature model. Total 29/40 (use 6, tax 9, harmony 7, safety 7). Effort S. Estimate.

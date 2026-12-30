@@ -47,6 +47,7 @@ import {
   getRelationshipOption,
   parseNumber,
   parseQueryParams,
+  suggest10YearEndowmentPlan,
   validateAdditionalEndowments,
   validateDestinatarProfiles,
   validateFormValues,
@@ -2462,6 +2463,44 @@ export default function Home() {
                 + Zustiftung hinzufügen
               </button>
             </div>
+            {(() => {
+              const rel = getRelationshipOption(relationshipId);
+              const plan = suggest10YearEndowmentPlan({
+                projectionYears: result.input.projectionYears,
+                allowance: rel.giftTaxAllowance,
+                donorCount,
+              });
+              if (plan.length === 0) return null;
+              return (
+                <p className={styles.hint}>
+                  Tipp (§ 14 ErbStG): Nach 10 Jahren erneuert sich der Freibetrag ({formatCurrency(rel.giftTaxAllowance * donorCount)}). Mögliche steuerfreie Termine:{" "}
+                  {plan.map((p) => `Jahr ${p.year}`).join(", ")}.{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextEndowments = plan.flatMap((p) =>
+                        donorCount === 2
+                          ? [
+                              { year: String(p.year), amount: String(rel.giftTaxAllowance), donor: 1 },
+                              { year: String(p.year), amount: String(rel.giftTaxAllowance), donor: 2 },
+                            ]
+                          : [{ year: String(p.year), amount: String(rel.giftTaxAllowance), donor: 1 }],
+                      );
+                      setState((currentState) => {
+                        const nextState = { ...currentState, additionalEndowments: nextEndowments };
+                        return {
+                          ...nextState,
+                          result: calculateResultFromConfig(toScenarioConfig(nextState)),
+                        };
+                      });
+                    }}
+                    className={styles.bundeslandButton}
+                  >
+                    10-Jahres-Plan übernehmen
+                  </button>
+                </p>
+              );
+            })()}
             {additionalEndowments.map((item, index) => (
               <div key={index} className={styles.taxStepRow}>
                 <div className={styles.taxStepFields}>

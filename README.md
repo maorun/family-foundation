@@ -4,7 +4,7 @@ Ein deutschsprachiger Rechner zur modellhaften Vermögens- und Ergebnisplanung f
 
 ## Funktionen
 
-- Schenkungsteuer zur Gründung anhand des Begünstigtenkreises, mit Freibeträgen sowie Stufentarif und Härtefallregelung nach §§ 15 und 19 ErbStG sowie optionalen späteren Zustiftungen
+- Schenkungsteuer zur Gründung anhand des Begünstigtenkreises, mit Freibeträgen sowie Stufentarif und Härtefallregelung nach §§ 15 und 19 ErbStG sowie optionalen späteren Zustiftungen (inkl. 10-Jahres-Zusammenrechnung & Freibetragserneuerung nach § 14 ErbStG)
 - Stiftungskapital, einmalige Gründungskosten, laufende Verwaltungskosten und Inflationsannahme
 - Privates Darlehen mit Zins, Tilgung oder optional endfälliger Rückzahlung sowie Fremdvergleichs-Zinsoptimierung
 - ETF-Anlage (thesaurierend oder ausschüttend mit Ausschüttungsrendite) und modellierte Besteuerung von Stiftung und privater Vergleichsperson

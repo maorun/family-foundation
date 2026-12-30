@@ -14,6 +14,7 @@ import {
   calculateDistributingVsAccumulatingComparison,
   calculateEffectiveDestinatarTaxRate,
   calculateGiftTaxByBrackets,
+  calculateGiftTaxWith10YearAggregation,
   calculateOptimalDistributionSplit,
   calculateProjection,
   calculateSensitivityMatrix2D,
@@ -26,6 +27,7 @@ import {
   getEffectiveFormValues,
   getRelationshipOption,
   parseQueryParams,
+  suggest10YearEndowmentPlan,
   validateFormValues,
   validateLoanInterestSteps,
   validateMaintenanceEvents,
@@ -2019,5 +2021,49 @@ describe("Günstigerprüfung for beneficiaries (§ 32d Abs. 6 EStG)", () => {
     expect(lowPersonalSim.rows[1].distributionTax).toBeCloseTo(10000 * 0.14, 2);
     expect(lowPersonalSim.rows[1].distributionTax).toBeLessThan(flatSim.rows[1].distributionTax);
     expect(highPersonalSim.rows[1].distributionTax).toBeCloseTo(flatSim.rows[1].distributionTax, 2);
+  });
+});
+
+describe("10-year gift tax allowance renewal (§ 14 ErbStG)", () => {
+  it("aggregates two gifts 5 years apart and charges tax on the sum minus prior tax", () => {
+    const gifts = calculateGiftTaxWith10YearAggregation({
+      gifts: [
+        { year: 0, amount: 450000 },
+        { year: 5, amount: 100000 },
+      ],
+      allowance: 400000,
+      taxClass: "I",
+    });
+
+    // Year 0: 50,000 taxable @ 7 % = 3,500
+    expect(gifts[0].taxPaid).toBeCloseTo(3500, 2);
+    // Year 5: sum = 550,000 -> 150,000 taxable @ 11 % = 16,500 minus 3,500 = 13,000
+    expect(gifts[1].totalIn10YrWindow).toBe(550000);
+    expect(gifts[1].taxPaid).toBeCloseTo(13000, 2);
+  });
+
+  it("renews the full allowance when two gifts are 11 years apart", () => {
+    const gifts = calculateGiftTaxWith10YearAggregation({
+      gifts: [
+        { year: 0, amount: 400000 },
+        { year: 11, amount: 400000 },
+      ],
+      allowance: 400000,
+      taxClass: "I",
+    });
+
+    expect(gifts[0].taxPaid).toBe(0);
+    expect(gifts[1].totalIn10YrWindow).toBe(400000);
+    expect(gifts[1].taxPaid).toBe(0);
+
+    const plan = suggest10YearEndowmentPlan({
+      projectionYears: 30,
+      allowance: 400000,
+      donorCount: 1,
+    });
+    expect(plan).toEqual([
+      { year: 11, amount: 400000 },
+      { year: 22, amount: 400000 },
+    ]);
   });
 });

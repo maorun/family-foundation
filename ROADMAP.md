@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Distribution split across family members
-
-- **Rank:** Feature model. Total 31/40 (use 8, tax 7, harmony 8, safety 8). Effort M. Estimate.
-- **Area:** distributions, tax.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The user sets the distribution for each beneficiary by hand. The user cannot see the split that uses the saver allowance of each beneficiary in the best way.
-- **Goal:** Add an option that splits a total distribution amount across the beneficiaries. Fill the unused saver allowance of each beneficiary first. Split the remaining amount by a ratio. Show the tax saving against an equal split.
-- **Acceptance test:** A unit test with 3 beneficiaries and different allowances gives the expected split and a tax that is not higher than the equal split.
-
 ### Most favourable tax test for beneficiaries
 
 - **Rank:** Feature model. Total 30/40 (use 6, tax 9, harmony 8, safety 7). Effort S. Estimate.

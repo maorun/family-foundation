@@ -214,6 +214,37 @@ export function validateAdditionalEndowments(endowments) {
   return { invalidIndices, parsedEndowments: parsed };
 }
 
+export function validateDestinatarProfiles(profiles) {
+  if (!Array.isArray(profiles) || profiles.length === 0) {
+    return { invalidIndices: [], parsedProfiles: [] };
+  }
+
+  const invalidIndices = [];
+  const parsed = [];
+
+  for (let i = 0; i < profiles.length; i++) {
+    const item = profiles[i];
+    const allowance = parseNumber(String(item?.allowance ?? "1000"));
+    const ratio = parseNumber(String(item?.ratio ?? "1"));
+
+    let valid = true;
+    if (allowance === null || allowance < 0) valid = false;
+    if (ratio === null || ratio < 0) valid = false;
+
+    if (!valid) {
+      invalidIndices.push(i);
+    } else {
+      parsed.push({
+        name: typeof item?.name === "string" && item.name.trim() ? item.name.trim() : `Destinatär ${i + 1}`,
+        allowance,
+        ratio,
+      });
+    }
+  }
+
+  return { invalidIndices, parsedProfiles: parsed };
+}
+
 export function createProjectionInput(
   validatedInput,
   relationship,
@@ -232,6 +263,7 @@ export function createProjectionInput(
   depreciationMethod = "linear",
   additionalEndowments = [],
   etfDistributionYield = 0,
+  destinatarProfiles = [],
 ) {
   return {
     ...validatedInput,
@@ -252,6 +284,7 @@ export function createProjectionInput(
     depreciationMethod,
     additionalEndowments,
     etfDistributionYield,
+    destinatarProfiles,
   };
 }
 

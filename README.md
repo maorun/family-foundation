@@ -9,7 +9,7 @@ Ein deutschsprachiger Rechner zur modellhaften Vermögens- und Ergebnisplanung f
 - Privates Darlehen mit Zins, Tilgung oder optional endfälliger Rückzahlung sowie Fremdvergleichs-Zinsoptimierung
 - ETF-Anlage (thesaurierend oder ausschüttend mit Ausschüttungsrendite) und modellierte Besteuerung von Stiftung und privater Vergleichsperson
 - Optional: Immobilie mit getrennten Gebäude- und Grundstückswerten, Grunderwerbsteuer nach Bundesland, Mieteinnahmen, linearer oder degressiver 5-%-AfA (§ 7 Abs. 5a EStG) und Instandhaltung
-- Optional: Ausschüttungen an Destinatäre und ein KfW-Darlehen im Vergleichsszenario zur Selbstnutzung
+- Optional: Ausschüttungen an Destinatäre (inkl. optimierter Aufteilung nach Sparer-Pauschbeträgen) und ein KfW-Darlehen im Vergleichsszenario zur Selbstnutzung
 - Vergleich von Stiftung und privaten Szenarien (ETF-Anlage, Vermietung oder Selbstnutzung), Vermögensverlauf, Jahresübersicht, Steueraufschlüsselung nach Steuerart (inkl. gestapeltem Balken und CSV-Export), Amortisation der Strukturkosten vs. Steuerersparnis und Sensitivitätsanalyse
 - Szenarien speichern, direkt miteinander vergleichen, als JSON ex- und importieren sowie Vermögensverlauf als CSV exportieren
 

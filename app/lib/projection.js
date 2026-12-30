@@ -82,6 +82,68 @@ export function calculateYearlyDepreciation({
   };
 }
 
+/**
+ * Splits a gross distribution across beneficiaries by filling each beneficiary's
+ * unused saver allowance first, then splitting the remainder by ratio.
+ *
+ * @param {{
+ *   totalGross: number,
+ *   beneficiaries: Array<{ name?: string, allowance: number, ratio: number }>,
+ *   taxRate: number,
+ * }} params
+ */
+export function calculateOptimalDistributionSplit({ totalGross, beneficiaries, taxRate }) {
+  const safeTotal = Math.max(0, totalGross);
+  if (!Array.isArray(beneficiaries) || beneficiaries.length === 0 || safeTotal <= 0) {
+    return {
+      allocations: [],
+      totalTax: 0,
+      equalSplitTax: 0,
+      taxSaving: 0,
+    };
+  }
+
+  let remaining = safeTotal;
+  const baseAllocations = beneficiaries.map((b) => {
+    const fill = Math.min(remaining, Math.max(0, b.allowance ?? 0));
+    remaining -= fill;
+    return fill;
+  });
+
+  const totalRatio = beneficiaries.reduce((sum, b) => sum + Math.max(0, b.ratio ?? 0), 0);
+  const allocations = beneficiaries.map((b, idx) => {
+    const share =
+      totalRatio > 0 ? Math.max(0, b.ratio ?? 0) / totalRatio : 1 / beneficiaries.length;
+    const gross = baseAllocations[idx] + remaining * share;
+    const allowance = Math.max(0, b.allowance ?? 0);
+    const taxable = Math.max(0, gross - allowance);
+    const tax = taxable * taxRate;
+    return {
+      name: b.name || `Destinatär ${idx + 1}`,
+      allowance,
+      ratio: Math.max(0, b.ratio ?? 0),
+      gross,
+      taxable,
+      tax,
+      net: gross - tax,
+    };
+  });
+
+  const equalGross = safeTotal / beneficiaries.length;
+  const equalSplitTax = beneficiaries.reduce((sum, b) => {
+    const taxable = Math.max(0, equalGross - Math.max(0, b.allowance ?? 0));
+    return sum + taxable * taxRate;
+  }, 0);
+
+  const totalTax = allocations.reduce((sum, a) => sum + a.tax, 0);
+  return {
+    allocations,
+    totalTax,
+    equalSplitTax,
+    taxSaving: Math.max(0, equalSplitTax - totalTax),
+  };
+}
+
 export function calculateProjection(input) {
   const propertyValue = input.buildingValue + input.landValue;
   const annualRent = input.monthlyRent * 12;
@@ -714,10 +776,19 @@ export function calculateProjection(input) {
       }
 
       // Steuer auf Destinatärsebene (§ 20 Abs. 1 Nr. 9 EStG; Abgeltungsteuer)
-      const perPersonGross = distributionGross / input.destinatarCount;
-      const taxablePerPerson = Math.max(0, perPersonGross - input.destinatarSaverAllowance);
-      const taxPerPerson = taxablePerPerson * input.destinatarTaxRate;
-      distributionTax = taxPerPerson * input.destinatarCount;
+      if (Array.isArray(input.destinatarProfiles) && input.destinatarProfiles.length > 0) {
+        const splitResult = calculateOptimalDistributionSplit({
+          totalGross: distributionGross,
+          beneficiaries: input.destinatarProfiles,
+          taxRate: input.destinatarTaxRate,
+        });
+        distributionTax = splitResult.totalTax;
+      } else {
+        const perPersonGross = distributionGross / input.destinatarCount;
+        const taxablePerPerson = Math.max(0, perPersonGross - input.destinatarSaverAllowance);
+        const taxPerPerson = taxablePerPerson * input.destinatarTaxRate;
+        distributionTax = taxPerPerson * input.destinatarCount;
+      }
       distributionNet = distributionGross - distributionTax;
 
       // Brutto-Ausschüttung mindert Stiftungsliquidität

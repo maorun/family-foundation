@@ -13,6 +13,7 @@ import {
   calculateBreakEvenYear,
   calculateDistributingVsAccumulatingComparison,
   calculateGiftTaxByBrackets,
+  calculateOptimalDistributionSplit,
   calculateProjection,
   calculateSensitivityMatrix2D,
   calculateStructureCostVsTaxSavings,
@@ -1889,5 +1890,37 @@ describe("accumulating against distributing ETF", () => {
     });
     expect(comp.familyWealthDifference).toBe(comp.distFamilyWealth - comp.accFamilyWealth);
     expect(comp.compareWealthDifference).toBe(comp.distCompareWealth - comp.accCompareWealth);
+  });
+});
+
+describe("calculateOptimalDistributionSplit", () => {
+  it("fills unused saver allowances first, splits remainder by ratio, and beats or matches equal split", () => {
+    const beneficiaries = [
+      { name: "Kind 1", allowance: 1000, ratio: 1 },
+      { name: "Kind 2", allowance: 1000, ratio: 1 },
+      { name: "Kind 3", allowance: 0, ratio: 1 },
+    ];
+    const split = calculateOptimalDistributionSplit({
+      totalGross: 2000,
+      beneficiaries,
+      taxRate: 0.25,
+    });
+
+    expect(split.allocations[0].gross).toBeCloseTo(1000, 2);
+    expect(split.allocations[1].gross).toBeCloseTo(1000, 2);
+    expect(split.allocations[2].gross).toBeCloseTo(0, 2);
+    expect(split.totalTax).toBe(0);
+    expect(split.totalTax).toBeLessThanOrEqual(split.equalSplitTax);
+    expect(split.taxSaving).toBeGreaterThan(0);
+
+    const largerSplit = calculateOptimalDistributionSplit({
+      totalGross: 5000,
+      beneficiaries,
+      taxRate: 0.25,
+    });
+    expect(largerSplit.allocations[0].gross).toBeCloseTo(2000, 2);
+    expect(largerSplit.allocations[1].gross).toBeCloseTo(2000, 2);
+    expect(largerSplit.allocations[2].gross).toBeCloseTo(1000, 2);
+    expect(largerSplit.totalTax).toBeLessThanOrEqual(largerSplit.equalSplitTax);
   });
 });

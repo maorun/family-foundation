@@ -32,6 +32,7 @@ import {
   calculateAbgeltungsteuerWithChurchTax,
   calculateBreakEvenYear,
   calculateDistributingVsAccumulatingComparison,
+  calculateOptimalDistributionSplit,
   calculateProjection,
   calculateSensitivityMatrix2D,
   calculateStructureCostVsTaxSavings,
@@ -47,6 +48,7 @@ import {
   parseNumber,
   parseQueryParams,
   validateAdditionalEndowments,
+  validateDestinatarProfiles,
   validateFormValues,
   validateLoanInterestSteps,
   validateMaintenanceEvents,
@@ -86,6 +88,9 @@ function calculateResultFromConfig(config) {
   const loanInterestValidation = validateLoanInterestSteps(normalized.loanInterestSteps);
   const maintenanceValidation = validateMaintenanceEvents(normalized.maintenanceEvents);
   const endowmentsValidation = validateAdditionalEndowments(normalized.additionalEndowments);
+  const destinatarValidation = normalized.useCustomDistributionSplit
+    ? validateDestinatarProfiles(normalized.destinatarProfiles)
+    : { parsedProfiles: [] };
   const relationship = getRelationshipOption(normalized.relationshipId);
   if (!validation.input || !taxValidation.parsedSteps || !loanInterestValidation.parsedSteps) {
     return DEFAULT_RESULT;
@@ -111,6 +116,7 @@ function calculateResultFromConfig(config) {
       normalized.etfType === "distributing"
         ? Math.max(0, parseNumber(normalized.etfDistributionYield) ?? 0) / 100
         : 0,
+      destinatarValidation.parsedProfiles,
     ),
   );
 }
@@ -140,6 +146,8 @@ function toScenarioConfig(state) {
     depreciationMethod: state.depreciationMethod,
     etfType: state.etfType,
     etfDistributionYield: state.etfDistributionYield,
+    useCustomDistributionSplit: state.useCustomDistributionSplit,
+    destinatarProfiles: state.destinatarProfiles,
     additionalEndowments: state.additionalEndowments,
     maintenanceEvents: state.maintenanceEvents,
   };
@@ -318,6 +326,8 @@ export default function Home() {
       depreciationMethod,
       etfType,
       etfDistributionYield,
+      useCustomDistributionSplit,
+      destinatarProfiles,
       additionalEndowments,
       maintenanceEvents,
       scenarios,
@@ -350,6 +360,11 @@ export default function Home() {
     depreciationMethod: "linear",
     etfType: "accumulating",
     etfDistributionYield: "2",
+    useCustomDistributionSplit: false,
+    destinatarProfiles: [
+      { name: "Destinatär 1", allowance: "1000", ratio: "1" },
+      { name: "Destinatär 2", allowance: "1000", ratio: "1" },
+    ],
     additionalEndowments: [],
     maintenanceEvents: [],
     scenarios: [],
@@ -508,6 +523,8 @@ export default function Home() {
               depreciationMethod,
               etfType,
               etfDistributionYield,
+              useCustomDistributionSplit,
+              destinatarProfiles,
               additionalEndowments,
               maintenanceEvents,
             },
@@ -543,6 +560,8 @@ export default function Home() {
     depreciationMethod,
     etfType,
     etfDistributionYield,
+    useCustomDistributionSplit,
+    destinatarProfiles,
     additionalEndowments,
     maintenanceEvents,
     scenarios,
@@ -1434,6 +1453,58 @@ export default function Home() {
   function handleEtfDistributionYieldChange(nextYield) {
     setState((currentState) => {
       const nextState = { ...currentState, etfDistributionYield: nextYield };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleCustomDistributionSplitToggle(checked) {
+    setState((currentState) => {
+      const nextState = { ...currentState, useCustomDistributionSplit: checked };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleAddDestinatarProfile() {
+    setState((currentState) => {
+      const nextProfiles = [
+        ...currentState.destinatarProfiles,
+        {
+          name: `Destinatär ${currentState.destinatarProfiles.length + 1}`,
+          allowance: "1000",
+          ratio: "1",
+        },
+      ];
+      const nextState = { ...currentState, destinatarProfiles: nextProfiles };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleDestinatarProfileChange(index, field, value) {
+    setState((currentState) => {
+      const nextProfiles = currentState.destinatarProfiles.map((p, i) =>
+        i === index ? { ...p, [field]: value } : p,
+      );
+      const nextState = { ...currentState, destinatarProfiles: nextProfiles };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleRemoveDestinatarProfile(index) {
+    setState((currentState) => {
+      const nextProfiles = currentState.destinatarProfiles.filter((_, i) => i !== index);
+      const nextState = { ...currentState, destinatarProfiles: nextProfiles };
       return {
         ...nextState,
         result: calculateResultFromConfig(toScenarioConfig(nextState)),
@@ -2712,6 +2783,106 @@ export default function Home() {
                     <div className={styles.grid}>
                       {distributionFields.map(renderField)}
                     </div>
+                    <div className={styles.checkboxRow}>
+                      <input
+                        id="useCustomDistributionSplit"
+                        type="checkbox"
+                        checked={useCustomDistributionSplit}
+                        onChange={(event) =>
+                          handleCustomDistributionSplitToggle(event.target.checked)
+                        }
+                        className={styles.checkbox}
+                      />
+                      <label htmlFor="useCustomDistributionSplit" className={styles.checkboxLabel}>
+                        Ausschüttung optimiert auf Familienmitglieder aufteilen (Freibeträge zuerst füllen)
+                      </label>
+                    </div>
+                    {useCustomDistributionSplit && (() => {
+                      const parsedProfiles = validateDestinatarProfiles(destinatarProfiles).parsedProfiles;
+                      const splitPreview = calculateOptimalDistributionSplit({
+                        totalGross: result.input.annualDistribution,
+                        beneficiaries: parsedProfiles,
+                        taxRate: result.input.destinatarTaxRate,
+                      });
+                      return (
+                        <div className={styles.taxStepsSection}>
+                          <div className={styles.taxStepsHeader}>
+                            <span className={styles.fieldLabel}>Begünstigte &amp; Freibeträge</span>
+                            <button
+                              type="button"
+                              onClick={handleAddDestinatarProfile}
+                              className={styles.addStepButton}
+                            >
+                              + Destinatär hinzufügen
+                            </button>
+                          </div>
+                          {destinatarProfiles.map((profile, index) => (
+                            <div key={index} className={styles.taxStepRow}>
+                              <div className={styles.taxStepFields}>
+                                <label htmlFor={`destName_${index}`} className={styles.taxStepLabel}>
+                                  Name
+                                </label>
+                                <input
+                                  id={`destName_${index}`}
+                                  type="text"
+                                  value={profile.name}
+                                  onChange={(event) =>
+                                    handleDestinatarProfileChange(index, "name", event.target.value)
+                                  }
+                                  className={styles.taxStepInput}
+                                />
+                                <label htmlFor={`destAllowance_${index}`} className={styles.taxStepLabel}>
+                                  Freibetrag (€)
+                                </label>
+                                <input
+                                  id={`destAllowance_${index}`}
+                                  type="number"
+                                  min="0"
+                                  step="100"
+                                  value={profile.allowance}
+                                  onChange={(event) =>
+                                    handleDestinatarProfileChange(index, "allowance", event.target.value)
+                                  }
+                                  className={styles.taxStepInput}
+                                />
+                                <label htmlFor={`destRatio_${index}`} className={styles.taxStepLabel}>
+                                  Quote
+                                </label>
+                                <input
+                                  id={`destRatio_${index}`}
+                                  type="number"
+                                  min="0"
+                                  step="0.5"
+                                  value={profile.ratio}
+                                  onChange={(event) =>
+                                    handleDestinatarProfileChange(index, "ratio", event.target.value)
+                                  }
+                                  className={styles.taxStepInput}
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveDestinatarProfile(index)}
+                                className={styles.removeStepButton}
+                                aria-label={`Destinatär ${index + 1} entfernen`}
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                          {splitPreview.allocations.length > 0 && (
+                            <p className={styles.hint}>
+                              Optimale Aufteilung:{" "}
+                              {splitPreview.allocations
+                                .map((a) => `${a.name}: ${formatCurrency(a.gross)} (Steuer ${formatCurrency(a.tax)})`)
+                                .join(" · ")}{" "}
+                              — Steuerersparnis gegenüber Gleichverteilung:{" "}
+                              <strong>{formatCurrency(splitPreview.taxSaving)} p.a.</strong>
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </>

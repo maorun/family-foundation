@@ -61,6 +61,14 @@ export function normalizeConfig(rawConfig = {}) {
     etfType: safeConfig.etfType === "distributing" ? "distributing" : "accumulating",
     etfDistributionYield:
       safeConfig.etfDistributionYield !== undefined ? String(safeConfig.etfDistributionYield) : "2",
+    useCustomDistributionSplit: Boolean(safeConfig.useCustomDistributionSplit ?? false),
+    destinatarProfiles: Array.isArray(safeConfig.destinatarProfiles)
+      ? safeConfig.destinatarProfiles.map((p, idx) => ({
+          name: typeof p?.name === "string" ? p.name : `Destinatär ${idx + 1}`,
+          allowance: String(p?.allowance ?? "1000"),
+          ratio: String(p?.ratio ?? "1"),
+        }))
+      : [],
     additionalEndowments: Array.isArray(safeConfig.additionalEndowments)
       ? safeConfig.additionalEndowments.map((item) => ({
           year: String(item?.year ?? "5"),

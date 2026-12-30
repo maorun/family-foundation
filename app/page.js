@@ -21,6 +21,7 @@ import {
   ERBERSATZ_CHILDREN,
   ERBERSATZ_CYCLE_YEARS,
   ERBERSATZ_TAX_CLASS,
+  ETF_TYPE_OPTIONS,
   FIELD_DEFINITIONS,
   FOUNDATION_PRESETS,
   KST_COMBINED_RATE,
@@ -30,6 +31,7 @@ import {
   adjustForInflation,
   calculateAbgeltungsteuerWithChurchTax,
   calculateBreakEvenYear,
+  calculateDistributingVsAccumulatingComparison,
   calculateProjection,
   calculateSensitivityMatrix2D,
   calculateStructureCostVsTaxSavings,
@@ -106,6 +108,9 @@ function calculateResultFromConfig(config) {
       loanInterestValidation.parsedSteps,
       normalized.depreciationMethod,
       endowmentsValidation.parsedEndowments,
+      normalized.etfType === "distributing"
+        ? Math.max(0, parseNumber(normalized.etfDistributionYield) ?? 0) / 100
+        : 0,
     ),
   );
 }
@@ -133,6 +138,8 @@ function toScenarioConfig(state) {
     tenantRentFromExternalFunds: state.tenantRentFromExternalFunds,
     founderPaysSetupCost: state.founderPaysSetupCost,
     depreciationMethod: state.depreciationMethod,
+    etfType: state.etfType,
+    etfDistributionYield: state.etfDistributionYield,
     additionalEndowments: state.additionalEndowments,
     maintenanceEvents: state.maintenanceEvents,
   };
@@ -309,6 +316,8 @@ export default function Home() {
       tenantRentFromExternalFunds,
       founderPaysSetupCost,
       depreciationMethod,
+      etfType,
+      etfDistributionYield,
       additionalEndowments,
       maintenanceEvents,
       scenarios,
@@ -339,6 +348,8 @@ export default function Home() {
     tenantRentFromExternalFunds: false,
     founderPaysSetupCost: false,
     depreciationMethod: "linear",
+    etfType: "accumulating",
+    etfDistributionYield: "2",
     additionalEndowments: [],
     maintenanceEvents: [],
     scenarios: [],
@@ -495,6 +506,8 @@ export default function Home() {
               tenantRentFromExternalFunds,
               founderPaysSetupCost,
               depreciationMethod,
+              etfType,
+              etfDistributionYield,
               additionalEndowments,
               maintenanceEvents,
             },
@@ -528,6 +541,8 @@ export default function Home() {
     tenantRentFromExternalFunds,
     founderPaysSetupCost,
     depreciationMethod,
+    etfType,
+    etfDistributionYield,
     additionalEndowments,
     maintenanceEvents,
     scenarios,
@@ -1398,6 +1413,27 @@ export default function Home() {
     setState((currentState) => {
       const nextDepreciationMethod = nextMethod === "degressive" ? "degressive" : "linear";
       const nextState = { ...currentState, depreciationMethod: nextDepreciationMethod };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleEtfTypeChange(nextType) {
+    setState((currentState) => {
+      const etfTypeValue = nextType === "distributing" ? "distributing" : "accumulating";
+      const nextState = { ...currentState, etfType: etfTypeValue };
+      return {
+        ...nextState,
+        result: calculateResultFromConfig(toScenarioConfig(nextState)),
+      };
+    });
+  }
+
+  function handleEtfDistributionYieldChange(nextYield) {
+    setState((currentState) => {
+      const nextState = { ...currentState, etfDistributionYield: nextYield };
       return {
         ...nextState,
         result: calculateResultFromConfig(toScenarioConfig(nextState)),
@@ -2405,6 +2441,58 @@ export default function Home() {
               <option value={9}>9 % (übrige Bundesländer → 27,995 %)</option>
             </select>
           </div>
+          <div className={styles.fieldGroup}>
+            <label htmlFor="etfType" className={styles.fieldLabel}>
+              ETF-Ertragsverwendung (Thesaurierend vs. Ausschüttend)
+            </label>
+            <select
+              id="etfType"
+              value={etfType}
+              onChange={(event) => handleEtfTypeChange(event.target.value)}
+              className={styles.fieldInput}
+            >
+              {ETF_TYPE_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {etfType === "distributing" && (() => {
+            const etfComp = calculateDistributingVsAccumulatingComparison(result.input, {
+              compareType,
+              includeRealEstate,
+            });
+            return (
+              <div className={styles.fieldGroup}>
+                <label htmlFor="etfDistributionYield" className={styles.fieldLabel}>
+                  Ausschüttungsrendite p.a. (%)
+                </label>
+                <input
+                  id="etfDistributionYield"
+                  type="number"
+                  min="0"
+                  max="20"
+                  step="0.1"
+                  value={etfDistributionYield}
+                  onChange={(event) => handleEtfDistributionYieldChange(event.target.value)}
+                  className={styles.fieldInput}
+                />
+                <p className={styles.hint}>
+                  Endvermögen-Differenz (Ausschüttend vs. Thesaurierend, Jahr {result.input.projectionYears}):{" "}
+                  <strong>
+                    Familie {etfComp.familyWealthDifference >= 0 ? "+" : "−"}
+                    {formatCurrency(Math.abs(etfComp.familyWealthDifference))}
+                  </strong>
+                  {" | "}
+                  <strong>
+                    Vergleich {etfComp.compareWealthDifference >= 0 ? "+" : "−"}
+                    {formatCurrency(Math.abs(etfComp.compareWealthDifference))}
+                  </strong>
+                </p>
+              </div>
+            );
+          })()}
           <div className={styles.checkboxRow}>
             <input
               id="includeRealEstate"

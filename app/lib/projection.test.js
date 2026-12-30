@@ -11,6 +11,7 @@ import {
   applyEtfYear,
   calculateAbgeltungsteuerWithChurchTax,
   calculateBreakEvenYear,
+  calculateDistributingVsAccumulatingComparison,
   calculateGiftTaxByBrackets,
   calculateProjection,
   calculateSensitivityMatrix2D,
@@ -1804,5 +1805,89 @@ describe("findOptimalLoanInterestRate", () => {
     for (const candidate of opt1.candidates) {
       expect(opt1.bestTotalWealth).toBeGreaterThanOrEqual(candidate.totalWealth);
     }
+  });
+});
+
+describe("accumulating against distributing ETF", () => {
+  it("taxes yearly distributions with partial exemption, reinvests net, and equals accumulating at 0 % yield", () => {
+    const acc = applyEtfYear({
+      cash: 0,
+      etfBalance: 100000,
+      etfContributions: 100000,
+      etfTaxedGains: 0,
+      returnRate: 0.07,
+      costRatio: 0,
+      basisInterestRate: 0.02,
+      taxRate: 0.25,
+      partialExemptionRate: 0.3,
+      saverAllowance: 1000,
+      distributionYield: 0,
+    });
+    const accDefault = applyEtfYear({
+      cash: 0,
+      etfBalance: 100000,
+      etfContributions: 100000,
+      etfTaxedGains: 0,
+      returnRate: 0.07,
+      costRatio: 0,
+      basisInterestRate: 0.02,
+      taxRate: 0.25,
+      partialExemptionRate: 0.3,
+      saverAllowance: 1000,
+    });
+    expect(acc.etfBalanceAfterTax).toBeCloseTo(accDefault.etfBalanceAfterTax, 6);
+    expect(acc.etfDistributionTax).toBe(0);
+
+    // 3 % distribution on 100,000 = 3,000 gross; 70 % taxable = 2,100; minus 1,000 allowance = 1,100
+    // tax = 1,100 * 25 % = 275; Vorabpauschale is 0 because distribution (3,000) > base yield (1,400)
+    const dist = applyEtfYear({
+      cash: 0,
+      etfBalance: 100000,
+      etfContributions: 100000,
+      etfTaxedGains: 0,
+      returnRate: 0.07,
+      costRatio: 0,
+      basisInterestRate: 0.02,
+      taxRate: 0.25,
+      partialExemptionRate: 0.3,
+      saverAllowance: 1000,
+      distributionYield: 0.03,
+    });
+    expect(dist.grossDistribution).toBeCloseTo(3000, 2);
+    expect(dist.etfDistributionTax).toBeCloseTo(275, 2);
+    expect(dist.vorabTax).toBe(0);
+    expect(dist.etfBalanceAfterTax).toBeCloseTo(107000 - 275, 2);
+    expect(dist.etfContributionsAfterInvestment).toBeCloseTo(100000 + (3000 - 275), 2);
+  });
+
+  it("compares final wealth between distributing and accumulating ETFs", () => {
+    const effective = getEffectiveFormValues(DEFAULT_FORM_VALUES, false, false);
+    const validation = validateFormValues(effective, false);
+    const taxValidation = validatePersonalTaxSteps(DEFAULT_PERSONAL_TAX_STEPS);
+    const input = createProjectionInput(
+      validation.input,
+      getRelationshipOption(DEFAULT_RELATIONSHIP_ID),
+      false,
+      taxValidation.parsedSteps,
+      false,
+      false,
+      false,
+      false,
+      [],
+      false,
+      false,
+      1,
+      true,
+      [],
+      "linear",
+      [],
+      0.025,
+    );
+    const comp = calculateDistributingVsAccumulatingComparison(input, {
+      compareType: "etfOnly",
+      includeRealEstate: false,
+    });
+    expect(comp.familyWealthDifference).toBe(comp.distFamilyWealth - comp.accFamilyWealth);
+    expect(comp.compareWealthDifference).toBe(comp.distCompareWealth - comp.accCompareWealth);
   });
 });

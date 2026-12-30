@@ -58,6 +58,9 @@ export function normalizeConfig(rawConfig = {}) {
     tenantRentFromExternalFunds: Boolean(safeConfig.tenantRentFromExternalFunds ?? false),
     founderPaysSetupCost: Boolean(safeConfig.founderPaysSetupCost ?? false),
     depreciationMethod: safeConfig.depreciationMethod === "degressive" ? "degressive" : "linear",
+    etfType: safeConfig.etfType === "distributing" ? "distributing" : "accumulating",
+    etfDistributionYield:
+      safeConfig.etfDistributionYield !== undefined ? String(safeConfig.etfDistributionYield) : "2",
     additionalEndowments: Array.isArray(safeConfig.additionalEndowments)
       ? safeConfig.additionalEndowments.map((item) => ({
           year: String(item?.year ?? "5"),

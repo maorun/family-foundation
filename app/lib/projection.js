@@ -294,6 +294,11 @@ export function calculateProjection(input) {
       additionalEndowmentGross: 0,
       additionalEndowmentGiftTax: 0,
       additionalEndowmentNet: 0,
+      foundationEtfDistributionTax: 0,
+      personEtfDistributionTax: 0,
+      compareEtfDistributionTax: 0,
+      etfOnlyEtfDistributionTax: 0,
+      selfUseEtfDistributionTax: 0,
     },
   ];
 
@@ -725,12 +730,16 @@ export function calculateProjection(input) {
     // typischen Renditen über dem Basisertrag, da dann der Basisertrag die Obergrenze ist).
     // In Randfällen (Rendite < Basisertrag) kann die Schätzung den tatsächlichen Wert
     // leicht übersteigen; der tatsächlich genutzte Anteil wird nach applyEtfYear korrigiert.
+    const etfDistributionYield = Math.max(0, input.etfDistributionYield ?? 0);
     const foundationEtfVorabBase = foundationEtfBalance;
     const foundationVorabTaxableGainEst = Math.max(
       0,
-      Math.min(
-        foundationEtfBalance * input.etfReturnRate,
-        foundationEtfBalance * input.etfBasisInterestRate * ETF_VORABPAUSCHALE_BASIS_FACTOR,
+      Math.max(
+        0,
+        Math.min(
+          foundationEtfBalance * input.etfReturnRate,
+          foundationEtfBalance * input.etfBasisInterestRate * ETF_VORABPAUSCHALE_BASIS_FACTOR,
+        ) - foundationEtfBalance * etfDistributionYield,
       ) * (1 - input.foundationEtfPartialExemptionRate),
     );
     const foundationVorabCarryforwardUsed = Math.min(taxLossCarryforward, foundationVorabTaxableGainEst);
@@ -746,6 +755,7 @@ export function calculateProjection(input) {
       basisInterestRate: input.etfBasisInterestRate,
       taxRate: input.foundationEtfTaxRate,
       partialExemptionRate: input.foundationEtfPartialExemptionRate,
+      distributionYield: etfDistributionYield,
     });
     foundationCash = foundationEtf.cashAfterInvestment;
     // Anpassen des Verlustvortrags auf den tatsächlich genutzten Anteil (für Randfall: Schätzung > Ist).
@@ -788,6 +798,7 @@ export function calculateProjection(input) {
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: personEtfSaverAllowance,
       lossCarryforward: personEtfLossCarryforward,
+      distributionYield: etfDistributionYield,
     });
     personCash = personEtf.cashAfterInvestment;
     personEtfBalance = personEtf.etfBalanceAfterTax;
@@ -807,6 +818,7 @@ export function calculateProjection(input) {
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: input.saverAllowance,
       lossCarryforward: compareEtfLossCarryforward,
+      distributionYield: etfDistributionYield,
     });
     privateCash = compareEtf.cashAfterInvestment;
     compareEtfBalance = compareEtf.etfBalanceAfterTax;
@@ -826,6 +838,7 @@ export function calculateProjection(input) {
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: input.saverAllowance,
       lossCarryforward: etfOnlyEtfLossCarryforward,
+      distributionYield: etfDistributionYield,
     });
     etfOnlyCash = etfOnlyEtf.cashAfterInvestment;
     etfOnlyEtfBalance = etfOnlyEtf.etfBalanceAfterTax;
@@ -897,6 +910,7 @@ export function calculateProjection(input) {
       partialExemptionRate: input.privateEtfPartialExemptionRate,
       saverAllowance: input.saverAllowance,
       lossCarryforward: selfUseEtfLossCarryforward,
+      distributionYield: etfDistributionYield,
     });
     selfUseCash = selfUseEtf.cashAfterInvestment;
     selfUseEtfBalance = selfUseEtf.etfBalanceAfterTax;
@@ -1041,6 +1055,11 @@ export function calculateProjection(input) {
       additionalEndowmentGross,
       additionalEndowmentGiftTax,
       additionalEndowmentNet,
+      foundationEtfDistributionTax: foundationEtf.etfDistributionTax,
+      personEtfDistributionTax: personEtf.etfDistributionTax,
+      compareEtfDistributionTax: compareEtf.etfDistributionTax,
+      etfOnlyEtfDistributionTax: etfOnlyEtf.etfDistributionTax,
+      selfUseEtfDistributionTax: selfUseEtf.etfDistributionTax,
     });
   }
 
@@ -1203,26 +1222,33 @@ export function calculateTaxBreakdown(
     gewerbesteuer += row.guvGewStAmount ?? 0;
     foundationEtfTax +=
       (row.foundationVorabTax ?? 0) +
+      (row.foundationEtfDistributionTax ?? 0) +
       (row.foundationEtfSaleTax ?? 0) +
       (row.etfSaleTaxForPurchase ?? 0) +
       (row.guvMaintenanceEtfSaleTax ?? 0) +
       (row.distributionEtfSaleTax ?? 0);
     privateAbgeltungInFoundationPath +=
       (row.personVorabTax ?? 0) +
+      (row.personEtfDistributionTax ?? 0) +
       (row.personEtfSaleTax ?? 0) +
       (row.distributionTax ?? 0);
     foundationPersonalTax += row.personGuvTax ?? 0;
 
     if (effectiveCompare === "etfOnly") {
-      privateAbgeltungTotal += (row.etfOnlyVorabTax ?? 0) + (row.etfOnlyEtfSaleTax ?? 0);
+      privateAbgeltungTotal +=
+        (row.etfOnlyVorabTax ?? 0) +
+        (row.etfOnlyEtfDistributionTax ?? 0) +
+        (row.etfOnlyEtfSaleTax ?? 0);
     } else if (effectiveCompare === "selfUse") {
       privateAbgeltungTotal +=
         (row.selfUseVorabTax ?? 0) +
+        (row.selfUseEtfDistributionTax ?? 0) +
         (row.selfUseEtfSaleTax ?? 0) +
         (row.selfUseMaintEtfSaleTax ?? 0);
     } else {
       privateAbgeltungTotal +=
         (row.compareVorabTax ?? 0) +
+        (row.compareEtfDistributionTax ?? 0) +
         (row.compareEtfSaleTax ?? 0) +
         (row.compareMaintenanceEtfSaleTax ?? 0);
       privatePersonalTax += row.compareIncomeTax ?? 0;
@@ -1327,11 +1353,13 @@ export function calculateStructureCostVsTaxSavings(
       (row.guvKstAmount ?? 0) +
       (row.guvGewStAmount ?? 0) +
       (row.foundationVorabTax ?? 0) +
+      (row.foundationEtfDistributionTax ?? 0) +
       (row.foundationEtfSaleTax ?? 0) +
       (row.etfSaleTaxForPurchase ?? 0) +
       (row.guvMaintenanceEtfSaleTax ?? 0) +
       (row.distributionEtfSaleTax ?? 0) +
       (row.personVorabTax ?? 0) +
+      (row.personEtfDistributionTax ?? 0) +
       (row.personEtfSaleTax ?? 0) +
       (row.distributionTax ?? 0) +
       (row.personGuvTax ?? 0) +
@@ -1339,16 +1367,21 @@ export function calculateStructureCostVsTaxSavings(
 
     let privateYearTax = 0;
     if (effectiveCompare === "etfOnly") {
-      privateYearTax = (row.etfOnlyVorabTax ?? 0) + (row.etfOnlyEtfSaleTax ?? 0);
+      privateYearTax =
+        (row.etfOnlyVorabTax ?? 0) +
+        (row.etfOnlyEtfDistributionTax ?? 0) +
+        (row.etfOnlyEtfSaleTax ?? 0);
     } else if (effectiveCompare === "selfUse") {
       privateYearTax =
         (row.selfUseVorabTax ?? 0) +
+        (row.selfUseEtfDistributionTax ?? 0) +
         (row.selfUseEtfSaleTax ?? 0) +
         (row.selfUseMaintEtfSaleTax ?? 0);
     } else {
       privateYearTax =
         (row.compareIncomeTax ?? 0) +
         (row.compareVorabTax ?? 0) +
+        (row.compareEtfDistributionTax ?? 0) +
         (row.compareEtfSaleTax ?? 0) +
         (row.compareMaintenanceEtfSaleTax ?? 0);
     }
@@ -1430,6 +1463,46 @@ export function findOptimalLoanInterestRate(
     bestRate,
     bestTotalWealth,
     candidates,
+  };
+}
+
+/**
+ * Compares final family wealth and private comparison wealth between
+ * accumulating (distributionYield = 0) and distributing ETFs.
+ *
+ * @param {Parameters<typeof calculateProjection>[0]} input
+ * @param {{ compareType?: string, includeRealEstate?: boolean }} [options]
+ */
+export function calculateDistributingVsAccumulatingComparison(
+  input,
+  { compareType = "rental", includeRealEstate = false } = {},
+) {
+  const accSim = calculateProjection({ ...input, etfDistributionYield: 0 });
+  const distSim = calculateProjection(input);
+  const accLast = accSim.rows[accSim.rows.length - 1];
+  const distLast = distSim.rows[distSim.rows.length - 1];
+
+  const getCompareWealth = (row) =>
+    !row
+      ? 0
+      : !includeRealEstate || compareType === "etfOnly"
+        ? row.etfOnlyWealth
+        : compareType === "selfUse"
+          ? row.selfUseWealth
+          : row.compareWealth;
+
+  const accFamilyWealth = accLast ? accLast.foundationWealth + accLast.personAssetPosition : 0;
+  const distFamilyWealth = distLast ? distLast.foundationWealth + distLast.personAssetPosition : 0;
+  const accCompareWealth = getCompareWealth(accLast);
+  const distCompareWealth = getCompareWealth(distLast);
+
+  return {
+    accFamilyWealth,
+    distFamilyWealth,
+    familyWealthDifference: distFamilyWealth - accFamilyWealth,
+    accCompareWealth,
+    distCompareWealth,
+    compareWealthDifference: distCompareWealth - accCompareWealth,
   };
 }
 

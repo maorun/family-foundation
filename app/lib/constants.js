@@ -474,3 +474,8 @@ export const DEPRECIATION_METHOD_OPTIONS = [
   { id: "linear", label: "Linear (§ 7 Abs. 4 EStG)" },
   { id: "degressive", label: "Degressiv 5 % (§ 7 Abs. 5a EStG, inkl. Wechsel zu linear)" },
 ];
+
+export const ETF_TYPE_OPTIONS = [
+  { id: "accumulating", label: "Thesaurierend (Vorabpauschale)" },
+  { id: "distributing", label: "Ausschüttend (jährliche Ausschüttung & Wiederanlage)" },
+];

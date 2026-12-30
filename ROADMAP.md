@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Accumulating against distributing ETF
-
-- **Rank:** Feature model. Total 31/40 (use 7, tax 8, harmony 8, safety 8). Effort M. Estimate.
-- **Area:** etf, tax.
-- **Code:** `app/lib/etf.js`, `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The app models an accumulating ETF with Vorabpauschale. A distributing ETF has a different tax timing and different use of the saver allowance. The user cannot compare the two fund types.
-- **Goal:** Add a fund type option: accumulating or distributing with a distribution yield. Tax the distributions each year with partial exemption. Reinvest the net distribution. Show the difference in final wealth.
-- **Acceptance test:** A unit test checks the yearly tax of a distributing ETF. With a distribution yield of 0 %, the result is equal to the accumulating ETF.
-
 ### Distribution split across family members
 
 - **Rank:** Feature model. Total 31/40 (use 8, tax 7, harmony 8, safety 8). Effort M. Estimate.

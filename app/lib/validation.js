@@ -231,6 +231,7 @@ export function createProjectionInput(
   loanInterestSteps = [],
   depreciationMethod = "linear",
   additionalEndowments = [],
+  etfDistributionYield = 0,
 ) {
   return {
     ...validatedInput,
@@ -250,6 +251,7 @@ export function createProjectionInput(
     loanInterestSteps,
     depreciationMethod,
     additionalEndowments,
+    etfDistributionYield,
   };
 }
 

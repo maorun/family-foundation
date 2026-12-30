@@ -110,9 +110,11 @@ export function applyEtfYear({
   partialExemptionRate,
   saverAllowance = 0,
   lossCarryforward = 0,
+  distributionYield = 0,
 }) {
   const taxableRatio = Math.max(0, 1 - partialExemptionRate);
   const netReturnRate = Math.max(0, returnRate - costRatio);
+  const safeDistributionYield = Math.max(0, distributionYield);
   let currentCash = cash;
   let currentEtfBalance = etfBalance;
   let currentEtfContributions = etfContributions;
@@ -146,21 +148,39 @@ export function applyEtfYear({
   const etfCashInvestment = Math.max(0, currentCash);
   const cashAfterInvestment = currentCash - etfCashInvestment;
   const etfBalanceAfterInvestment = currentEtfBalance + etfCashInvestment;
-  const etfContributionsAfterInvestment = currentEtfContributions + etfCashInvestment;
+  let etfContributionsAfterInvestment = currentEtfContributions + etfCashInvestment;
   const grossEtfReturn = etfBalanceAfterInvestment * netReturnRate;
+
+  // Ausschüttungen (§ 20 InvStG): mit Teilfreistellung besteuern, Nettobetrag wiederanlegen
+  const grossDistribution = etfBalanceAfterInvestment * safeDistributionYield;
+  const taxableDistBeforeAllowance = grossDistribution * taxableRatio;
+  const distLossUsed = Math.min(currentLossCarryforward, taxableDistBeforeAllowance);
+  currentLossCarryforward -= distLossUsed;
+  const distAfterLoss = taxableDistBeforeAllowance - distLossUsed;
+  const distAllowanceUsed = Math.min(saverAllowance, distAfterLoss);
+  const remainingSaverAllowance = Math.max(0, saverAllowance - distAllowanceUsed);
+  const taxableDistribution = Math.max(0, distAfterLoss - distAllowanceUsed);
+  const etfDistributionTax = taxableDistribution * taxRate;
+  const netDistribution = grossDistribution - etfDistributionTax;
+  etfContributionsAfterInvestment += netDistribution;
+
   // Per § 18 Abs. 1 InvStG the Vorabpauschale basis is the ETF value at the start of the year
-  // (i.e. the balance BEFORE any new cash investment in the current year).
+  // (i.e. the balance BEFORE any new cash investment in the current year), reduced by distributions.
   const baseYieldForVorab = etfBalance * basisInterestRate * ETF_VORABPAUSCHALE_BASIS_FACTOR;
-  const vorabGainBeforePartialExemption = Math.max(0, Math.min(grossEtfReturn, baseYieldForVorab));
+  const vorabGainBeforePartialExemption = Math.max(
+    0,
+    Math.min(grossEtfReturn, baseYieldForVorab) - grossDistribution,
+  );
   const taxableVorabGainBeforeAllowance = vorabGainBeforePartialExemption * taxableRatio;
   const vorabLossUsed = Math.min(currentLossCarryforward, taxableVorabGainBeforeAllowance);
   currentLossCarryforward -= vorabLossUsed;
   const taxableVorabGain = Math.max(
     0,
-    taxableVorabGainBeforeAllowance - vorabLossUsed - saverAllowance,
+    taxableVorabGainBeforeAllowance - vorabLossUsed - remainingSaverAllowance,
   );
   const vorabTax = taxableVorabGain * taxRate;
-  const etfBalanceAfterTax = etfBalanceAfterInvestment + grossEtfReturn - vorabTax;
+  const etfBalanceAfterTax =
+    etfBalanceAfterInvestment + grossEtfReturn - etfDistributionTax - vorabTax;
   const etfTaxedGainsAfterYear = currentEtfTaxedGains + taxableVorabGain;
   const { taxableSaleGain, saleTax, etfLiquidationValue } = computeEtfSaleTaxData(
     etfBalanceAfterTax,
@@ -182,6 +202,8 @@ export function applyEtfYear({
     etfDeficitSaleTax,
     etfDeficitSaleNet,
     grossEtfReturn,
+    grossDistribution,
+    etfDistributionTax,
     vorabTax,
     vorabTaxableGain: taxableVorabGain,
     taxableSaleGain,

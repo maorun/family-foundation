@@ -1179,6 +1179,119 @@ export function calculateTaxBreakdown(
   };
 }
 
+/**
+ * Computes cumulative structure costs (setup + annual admin) and cumulative
+ * tax savings of the foundation path against the active private comparison path.
+ *
+ * @param {ReturnType<typeof calculateProjection>} result
+ * @param {{
+ *   compareType?: string,
+ *   includeRealEstate?: boolean,
+ * }} [options]
+ */
+export function calculateStructureCostVsTaxSavings(
+  result,
+  { compareType = "rental", includeRealEstate = false } = {},
+) {
+  const rows = result?.rows ?? [];
+  const effectiveCompare =
+    !includeRealEstate || compareType === "etfOnly"
+      ? "etfOnly"
+      : compareType === "selfUse"
+        ? "selfUse"
+        : "rental";
+
+  let cumulativeStructureCost = result?.foundationSetupCost ?? 0;
+  let cumulativeFoundationTax =
+    (result?.giftTax ?? 0) +
+    (result?.purchaseYear === 0 ? (result?.realEstateTax ?? 0) : 0);
+  let cumulativePrivateTax =
+    effectiveCompare === "etfOnly" ? 0 : (result?.privateRealEstateTax ?? 0);
+
+  let paybackYear = null;
+  const yearlyRows = [];
+
+  for (const row of rows) {
+    if (row.year === 0) {
+      const cumulativeTaxSaving = cumulativePrivateTax - cumulativeFoundationTax;
+      yearlyRows.push({
+        year: 0,
+        cumulativeStructureCost,
+        cumulativeTaxSaving,
+        netBenefit: cumulativeTaxSaving - cumulativeStructureCost,
+      });
+      continue;
+    }
+
+    cumulativeStructureCost += row.guvAdminCost ?? 0;
+    const foundationYearTax =
+      (row.erbsInstallmentPaid ?? 0) +
+      (row.guvKstAmount ?? 0) +
+      (row.guvGewStAmount ?? 0) +
+      (row.foundationVorabTax ?? 0) +
+      (row.foundationEtfSaleTax ?? 0) +
+      (row.etfSaleTaxForPurchase ?? 0) +
+      (row.guvMaintenanceEtfSaleTax ?? 0) +
+      (row.distributionEtfSaleTax ?? 0) +
+      (row.personVorabTax ?? 0) +
+      (row.personEtfSaleTax ?? 0) +
+      (row.distributionTax ?? 0) +
+      (row.personGuvTax ?? 0) +
+      (row.propertyBoughtThisYear ? (result?.realEstateTax ?? 0) : 0);
+
+    let privateYearTax = 0;
+    if (effectiveCompare === "etfOnly") {
+      privateYearTax = (row.etfOnlyVorabTax ?? 0) + (row.etfOnlyEtfSaleTax ?? 0);
+    } else if (effectiveCompare === "selfUse") {
+      privateYearTax =
+        (row.selfUseVorabTax ?? 0) +
+        (row.selfUseEtfSaleTax ?? 0) +
+        (row.selfUseMaintEtfSaleTax ?? 0);
+    } else {
+      privateYearTax =
+        (row.compareIncomeTax ?? 0) +
+        (row.compareVorabTax ?? 0) +
+        (row.compareEtfSaleTax ?? 0) +
+        (row.compareMaintenanceEtfSaleTax ?? 0);
+    }
+
+    cumulativeFoundationTax += foundationYearTax;
+    cumulativePrivateTax += privateYearTax;
+    const cumulativeTaxSaving = cumulativePrivateTax - cumulativeFoundationTax;
+    const netBenefit = cumulativeTaxSaving - cumulativeStructureCost;
+
+    if (paybackYear === null && cumulativeTaxSaving > cumulativeStructureCost) {
+      paybackYear = row.year;
+    }
+
+    yearlyRows.push({
+      year: row.year,
+      cumulativeStructureCost,
+      cumulativeTaxSaving,
+      netBenefit,
+    });
+  }
+
+  const last = yearlyRows[yearlyRows.length - 1] ?? {
+    cumulativeStructureCost: 0,
+    cumulativeTaxSaving: 0,
+    netBenefit: 0,
+  };
+  const finalStructureCost = last.cumulativeStructureCost;
+  const finalTaxSaving = last.cumulativeTaxSaving;
+  const netBenefit = last.netBenefit;
+  const returnOnCost = finalStructureCost > 0 ? netBenefit / finalStructureCost : null;
+
+  return {
+    rows: yearlyRows,
+    finalStructureCost,
+    finalTaxSaving,
+    netBenefit,
+    returnOnCost,
+    paybackYear,
+  };
+}
+
 export const DEFAULT_RESULT = calculateProjection({
   ...createProjectionInput(
     validateFormValues(getEffectiveFormValues(DEFAULT_FORM_VALUES, false), false).input,

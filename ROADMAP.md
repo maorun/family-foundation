@@ -27,15 +27,6 @@ No open entry.
 
 ## Priority 2
 
-### Cost of the structure against tax savings
-
-- **Rank:** Feature model. Total 32/40 (use 9, tax 7, harmony 8, safety 8). Effort M. Estimate.
-- **Area:** cost, tax, ui.
-- **Code:** `app/lib/projection.js`, `app/page.js`.
-- **Problem:** The foundation has formation costs and yearly administration costs. The app does not compare these costs with the tax that the foundation saves against the private path. The user cannot see if the structure pays back.
-- **Goal:** Calculate the cumulative structure cost and the cumulative tax saving for each year. Show a KPI with the return on the structure cost and the first year in which the tax saving is larger than the structure cost.
-- **Acceptance test:** A unit test with known costs and taxes gives the correct return and payback year. If the tax saving is never larger than the cost, the KPI shows "no payback".
-
 ### Degressive depreciation for new residential buildings
 
 - **Rank:** Feature model. Total 31/40 (use 7, tax 8, harmony 8, safety 8). Effort S. Estimate.

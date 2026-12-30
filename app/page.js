@@ -30,6 +30,7 @@ import {
   calculateBreakEvenYear,
   calculateProjection,
   calculateSensitivityMatrix2D,
+  calculateStructureCostVsTaxSavings,
   calculateTaxBreakdown,
   createProjectionInput,
   createSvgLinePath,
@@ -724,6 +725,24 @@ export default function Home() {
         ? `Stiftung + Privatperson überholen ${compareScenarioLabel} ab Jahr ${breakEvenMatch.year}`
         : `Innerhalb von ${result.input.projectionYears} Jahren kein Break-Even`,
     },
+    (() => {
+      const structureCostAnalysis = calculateStructureCostVsTaxSavings(result, {
+        compareType,
+        includeRealEstate,
+      });
+      const returnText =
+        structureCostAnalysis.returnOnCost !== null
+          ? ` (Rendite ${structureCostAnalysis.returnOnCost >= 0 ? "+" : "−"}${formatPercent(Math.abs(structureCostAnalysis.returnOnCost) * 100)})`
+          : "";
+      return {
+        title: "Strukturkosten vs. Steuerersparnis",
+        value:
+          structureCostAnalysis.paybackYear !== null
+            ? `Amortisation Jahr ${structureCostAnalysis.paybackYear}`
+            : "Keine Amortisation",
+        detail: `Strukturkosten ${formatCurrency(structureCostAnalysis.finalStructureCost)} vs. Steuerersparnis ${formatCurrency(structureCostAnalysis.finalTaxSaving)}${returnText}`,
+      };
+    })(),
   ].filter((card) => (!card.realEstateOnly || includeRealEstate) && (!card.loanOnly || result.input.loanAmount > 0));
 
   const sensitivityScenarios = useMemo(() => {

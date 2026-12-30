@@ -14,6 +14,7 @@ import {
   calculateGiftTaxByBrackets,
   calculateProjection,
   calculateSensitivityMatrix2D,
+  calculateStructureCostVsTaxSavings,
   calculateTaxBreakdown,
   computeEtfSaleTaxData,
   computePartialEtfSale,
@@ -1548,5 +1549,100 @@ describe("calculateTaxBreakdown", () => {
     });
     expect(selfUseBreakdown.private.realEstateTax).toBeCloseTo(result.privateRealEstateTax, 2);
     expect(selfUseBreakdown.private.personalTax).toBe(0);
+  });
+});
+
+describe("calculateStructureCostVsTaxSavings", () => {
+  it("computes cumulative structure cost, tax savings, return on cost, and payback year", () => {
+    const mockResult = {
+      foundationSetupCost: 5000,
+      giftTax: 0,
+      realEstateTax: 0,
+      privateRealEstateTax: 0,
+      purchaseYear: null,
+      rows: [
+        { year: 0 },
+        {
+          year: 1,
+          guvAdminCost: 1000,
+          erbsInstallmentPaid: 0,
+          guvKstAmount: 1000,
+          guvGewStAmount: 0,
+          foundationVorabTax: 0,
+          foundationEtfSaleTax: 0,
+          etfSaleTaxForPurchase: 0,
+          guvMaintenanceEtfSaleTax: 0,
+          distributionEtfSaleTax: 0,
+          personVorabTax: 0,
+          personEtfSaleTax: 0,
+          distributionTax: 0,
+          personGuvTax: 0,
+          compareIncomeTax: 4000,
+          compareVorabTax: 0,
+          compareEtfSaleTax: 0,
+          compareMaintenanceEtfSaleTax: 0,
+        },
+        {
+          year: 2,
+          guvAdminCost: 1000,
+          erbsInstallmentPaid: 0,
+          guvKstAmount: 1000,
+          guvGewStAmount: 0,
+          foundationVorabTax: 0,
+          foundationEtfSaleTax: 0,
+          etfSaleTaxForPurchase: 0,
+          guvMaintenanceEtfSaleTax: 0,
+          distributionEtfSaleTax: 0,
+          personVorabTax: 0,
+          personEtfSaleTax: 0,
+          distributionTax: 0,
+          personGuvTax: 0,
+          compareIncomeTax: 6000,
+          compareVorabTax: 0,
+          compareEtfSaleTax: 0,
+          compareMaintenanceEtfSaleTax: 0,
+        },
+      ],
+    };
+
+    // Year 1: cost = 6000, taxSaving = 3000 -> no payback yet
+    // Year 2: cost = 7000, taxSaving = 8000 -> payback in year 2!
+    // returnOnCost = (8000 - 7000) / 7000 = 1/7
+    const analysis = calculateStructureCostVsTaxSavings(/** @type {any} */ (mockResult), {
+      compareType: "rental",
+      includeRealEstate: true,
+    });
+    expect(analysis.paybackYear).toBe(2);
+    expect(analysis.finalStructureCost).toBe(7000);
+    expect(analysis.finalTaxSaving).toBe(8000);
+    expect(analysis.netBenefit).toBe(1000);
+    expect(analysis.returnOnCost).toBeCloseTo(1 / 7, 6);
+  });
+
+  it("returns null paybackYear when tax savings never exceed structure cost", () => {
+    const mockResult = {
+      foundationSetupCost: 20000,
+      giftTax: 10000,
+      realEstateTax: 0,
+      privateRealEstateTax: 0,
+      purchaseYear: null,
+      rows: [
+        { year: 0 },
+        {
+          year: 1,
+          guvAdminCost: 3000,
+          guvKstAmount: 500,
+          compareIncomeTax: 1000,
+        },
+      ],
+    };
+
+    const analysis = calculateStructureCostVsTaxSavings(/** @type {any} */ (mockResult), {
+      compareType: "rental",
+      includeRealEstate: true,
+    });
+    expect(analysis.paybackYear).toBeNull();
+    expect(analysis.finalStructureCost).toBe(23000);
+    expect(analysis.finalTaxSaving).toBe(-9500);
   });
 });

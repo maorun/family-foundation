@@ -10,7 +10,7 @@ Ein deutschsprachiger Rechner zur modellhaften Vermögens- und Ergebnisplanung f
 - ETF-Anlage und modellierte Besteuerung von Stiftung und privater Vergleichsperson
 - Optional: Immobilie mit getrennten Gebäude- und Grundstückswerten, Grunderwerbsteuer nach Bundesland, Mieteinnahmen, AfA und Instandhaltung
 - Optional: Ausschüttungen an Destinatäre und ein KfW-Darlehen im Vergleichsszenario zur Selbstnutzung
-- Vergleich von Stiftung und privaten Szenarien (ETF-Anlage, Vermietung oder Selbstnutzung), Vermögensverlauf, Jahresübersicht, Steueraufschlüsselung nach Steuerart (inkl. gestapeltem Balken und CSV-Export) und Sensitivitätsanalyse
+- Vergleich von Stiftung und privaten Szenarien (ETF-Anlage, Vermietung oder Selbstnutzung), Vermögensverlauf, Jahresübersicht, Steueraufschlüsselung nach Steuerart (inkl. gestapeltem Balken und CSV-Export), Amortisation der Strukturkosten vs. Steuerersparnis und Sensitivitätsanalyse
 - Szenarien speichern, direkt miteinander vergleichen, als JSON ex- und importieren sowie Vermögensverlauf als CSV exportieren
 
 Die Eingaben umfassen unter anderem Renditen, Steuersätze, Betrachtungszeitraum, persönliche Besteuerung von Darlehenszinsen und den Umgang mit Überschüssen. Optionale Bereiche lassen sich in der Eingabemaske aktivieren.

@@ -32,17 +32,20 @@ import {
   calculateAbgeltungsteuerWithChurchTax,
   calculateBestPropertySaleYear,
   calculateBreakEvenYear,
+  calculateBusinessAssetRelief,
   calculateCashReserveAnalysis,
   calculateCostDetailsBreakdown,
   calculateDistributingVsAccumulatingComparison,
   calculateErbersatzTimingAnalysis,
   calculateEtfCostComparison,
+  calculateListedBuildingAfa7i,
   calculateLoanToEndowmentRatioAnalysis,
   calculateLocationComparison,
   calculateOptimalDistributionSplit,
   calculateProjection,
   calculateRefinancingBreakEven,
   calculateSensitivityMatrix2D,
+  calculateSolarSystemAnalysis,
   calculateStructureCostVsTaxSavings,
   calculateTaxBreakdown,
   calculateUsufructValue,
@@ -494,6 +497,16 @@ export default function Home() {
   const [costInflationPct, setCostInflationPct] = useState("2.0");
   const [cashReserveMonths, setCashReserveMonths] = useState("6");
   const [cashReserveRatePct, setCashReserveRatePct] = useState("2.0");
+  const [vacancyRatePct, setVacancyRatePct] = useState("5.0");
+  const [solarCost, setSolarCost] = useState("15000");
+  const [solarYield, setSolarYield] = useState("1800");
+  const [solarLifeYears, setSolarLifeYears] = useState("20");
+  const [solarKwp, setSolarKwp] = useState("10");
+  const [businessAssetValue, setBusinessAssetValue] = useState("1000000");
+  const [businessReliefOption, setBusinessReliefOption] = useState("85");
+  const [businessPayrollFulfilled, setBusinessPayrollFulfilled] = useState(true);
+  const [businessHoldingFulfilled, setBusinessHoldingFulfilled] = useState(true);
+  const [listedModernizationCost, setListedModernizationCost] = useState("100000");
 
   // Local state for the property value slider UI
   const [propertyTotalStr, setPropertyTotalStr] = useState(() => {
@@ -4877,6 +4890,295 @@ export default function Home() {
                 <article className={styles.card}>
                   <h3 className={styles.cardTitle}>Entgangener ETF-Ertrag</h3>
                   <div className={styles.value}>{formatCurrency(reserveAnalysis.lostReturnVsEtf)}</div>
+                </article>
+              </div>
+            </section>
+          );
+        })()}
+
+        {includeRealEstate && (() => {
+          const vacancyDecimal = Math.min(1, Math.max(0, (parseNumber(vacancyRatePct) ?? 0) / 100));
+          const vacancySim = calculateProjection({
+            ...result.input,
+            vacancyRate: vacancyDecimal,
+          });
+          const baseRentYear1 = result.input.monthlyRent * 12;
+          const effectiveRentYear1 = baseRentYear1 * (1 - vacancyDecimal);
+          const vacancyLast = vacancySim.rows[vacancySim.rows.length - 1] ?? null;
+          const baseLast = result.rows[result.rows.length - 1] ?? null;
+          const vacancyFamilyWealth =
+            (vacancyLast?.foundationWealth ?? 0) + (vacancyLast?.personAssetPosition ?? 0);
+          const baseFamilyWealth =
+            (baseLast?.foundationWealth ?? 0) + (baseLast?.personAssetPosition ?? 0);
+          return (
+            <section className={styles.panel}>
+              <h2>Leerstand &amp; Mietausfallwagnis</h2>
+              <p className={styles.hint}>
+                Berücksichtigt eine jährliche Leerstandsquote in Prozent und zeigt die Auswirkung auf
+                Mieteinnahmen und Familienvermögen.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="vacancyRatePct" className={styles.fieldLabel}>
+                    Leerstandsquote p.a. (%)
+                  </label>
+                  <input
+                    id="vacancyRatePct"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    value={vacancyRatePct}
+                    onChange={(event) => setVacancyRatePct(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Effektive Jahresmiete (Jahr 1)</h3>
+                  <div className={styles.value}>{formatCurrency(effectiveRentYear1)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>
+                    Familienvermögen (Jahr {result.input.projectionYears})
+                  </h3>
+                  <div className={styles.value}>{formatCurrency(vacancyFamilyWealth)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Vermögenseffekt durch Leerstand</h3>
+                  <div className={styles.value}>
+                    {formatCurrency(vacancyFamilyWealth - baseFamilyWealth)}
+                  </div>
+                </article>
+              </div>
+            </section>
+          );
+        })()}
+
+        {includeRealEstate && (() => {
+          const solar = calculateSolarSystemAnalysis({
+            cost: Math.max(0, parseNumber(solarCost) ?? 0),
+            annualYield: Math.max(0, parseNumber(solarYield) ?? 0),
+            usefulLifeYears: Math.max(1, parseNumber(solarLifeYears) ?? 20),
+            capacityKwp: Math.max(0, parseNumber(solarKwp) ?? 0),
+          });
+          return (
+            <section className={styles.panel}>
+              <h2>Photovoltaikanlage auf der Immobilie (§ 3 Nr. 72 EStG)</h2>
+              <p className={styles.hint}>
+                Erträge aus Photovoltaikanlagen bis 30 kWp sind nach § 3 Nr. 72 EStG steuerfrei.
+              </p>
+              {solar.warning && <p className={styles.warningText}>{solar.warning}</p>}
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="solarCost" className={styles.fieldLabel}>
+                    Anschaffungskosten (€)
+                  </label>
+                  <input
+                    id="solarCost"
+                    type="number"
+                    min="0"
+                    step="500"
+                    value={solarCost}
+                    onChange={(event) => setSolarCost(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="solarYield" className={styles.fieldLabel}>
+                    Jährlicher Ertrag (€)
+                  </label>
+                  <input
+                    id="solarYield"
+                    type="number"
+                    min="0"
+                    step="100"
+                    value={solarYield}
+                    onChange={(event) => setSolarYield(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="solarLifeYears" className={styles.fieldLabel}>
+                    Nutzungsdauer (Jahre)
+                  </label>
+                  <input
+                    id="solarLifeYears"
+                    type="number"
+                    min="1"
+                    max="35"
+                    step="1"
+                    value={solarLifeYears}
+                    onChange={(event) => setSolarLifeYears(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="solarKwp" className={styles.fieldLabel}>
+                    Leistung (kWp)
+                  </label>
+                  <input
+                    id="solarKwp"
+                    type="number"
+                    min="0"
+                    max="200"
+                    step="1"
+                    value={solarKwp}
+                    onChange={(event) => setSolarKwp(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Steuerstatus (§ 3 Nr. 72 EStG)</h3>
+                  <div className={styles.value}>
+                    {solar.isTaxFree ? "Steuerfrei (≤ 30 kWp)" : "Steuerpflichtig (> 30 kWp)"}
+                  </div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Netto-Ertrag p.a.</h3>
+                  <div className={styles.value}>{formatCurrency(solar.annualNetYield)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Gesamtgewinn nach Kosten</h3>
+                  <div className={styles.value}>{formatCurrency(solar.totalNetProfit)}</div>
+                </article>
+              </div>
+            </section>
+          );
+        })()}
+
+        {(() => {
+          const businessRelief = calculateBusinessAssetRelief({
+            businessAssetValue: Math.max(0, parseNumber(businessAssetValue) ?? 0),
+            reliefOption: businessReliefOption,
+            giftTaxAllowance: result.input.giftTaxAllowance ?? 0,
+            giftTaxClass: result.input.giftTaxClass ?? "I",
+            payrollFulfilled: businessPayrollFulfilled,
+            holdingPeriodFulfilled: businessHoldingFulfilled,
+          });
+          return (
+            <section className={styles.panel}>
+              <h2>Betriebsvermögen-Verschonung (§§ 13a/13b ErbStG)</h2>
+              <p className={styles.hint}>
+                Berechnet die 85-%-Regelverschonung (5 Jahre Behaltensfrist) bzw. 100-%-Optionsverschonung
+                (7 Jahre) inkl. Nachversteuerung bei Verstoß gegen Lohnsummen- oder Behaltensfrist.
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="businessAssetValue" className={styles.fieldLabel}>
+                    Betriebsvermögen (€)
+                  </label>
+                  <input
+                    id="businessAssetValue"
+                    type="number"
+                    min="0"
+                    step="10000"
+                    value={businessAssetValue}
+                    onChange={(event) => setBusinessAssetValue(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="businessReliefOption" className={styles.fieldLabel}>
+                    Verschonungsmodell
+                  </label>
+                  <select
+                    id="businessReliefOption"
+                    value={businessReliefOption}
+                    onChange={(event) => setBusinessReliefOption(event.target.value)}
+                    className={styles.fieldInput}
+                  >
+                    <option value="85">Regelverschonung (85 %)</option>
+                    <option value="100">Optionsverschonung (100 %)</option>
+                  </select>
+                </div>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={businessPayrollFulfilled}
+                    onChange={(event) => setBusinessPayrollFulfilled(event.target.checked)}
+                  />
+                  Lohnsummenfrist eingehalten
+                </label>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={businessHoldingFulfilled}
+                    onChange={(event) => setBusinessHoldingFulfilled(event.target.checked)}
+                  />
+                  Behaltensfrist ({businessRelief.requiredHoldingYears} J.) eingehalten
+                </label>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Schenkungsteuer mit Verschonung</h3>
+                  <div className={styles.value}>{formatCurrency(businessRelief.initialGiftTax)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Steuerersparnis</h3>
+                  <div className={styles.value}>{formatCurrency(businessRelief.taxSavingWithRelief)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Nachversteuerung (Clawback)</h3>
+                  <div className={styles.value}>{formatCurrency(businessRelief.clawbackTax)}</div>
+                </article>
+              </div>
+            </section>
+          );
+        })()}
+
+        {includeRealEstate && (() => {
+          const modCost = Math.max(0, parseNumber(listedModernizationCost) ?? 0);
+          const afaYears1To8 = calculateListedBuildingAfa7i({ modernizationCost: modCost, year: 1 });
+          const afaYears9To12 = calculateListedBuildingAfa7i({ modernizationCost: modCost, year: 9 });
+          const listedSim = calculateProjection({
+            ...result.input,
+            listedBuildingModernizationCost: modCost,
+          });
+          const listedLast = listedSim.rows[listedSim.rows.length - 1] ?? null;
+          const baseLast = result.rows[result.rows.length - 1] ?? null;
+          const listedWealth =
+            (listedLast?.foundationWealth ?? 0) + (listedLast?.personAssetPosition ?? 0);
+          const baseWealth =
+            (baseLast?.foundationWealth ?? 0) + (baseLast?.personAssetPosition ?? 0);
+          return (
+            <section className={styles.panel}>
+              <h2>Denkmal-AfA (§ 7i EStG)</h2>
+              <p className={styles.hint}>
+                Begünstigte Sanierungskosten bei Baudenkmälern werden 8 Jahre mit 9 % und 4 Jahre mit 7 %
+                abgeschrieben (100 % über 12 Jahre).
+              </p>
+              <div className={styles.grid}>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="listedModernizationCost" className={styles.fieldLabel}>
+                    Denkmal-Sanierungskosten (€)
+                  </label>
+                  <input
+                    id="listedModernizationCost"
+                    type="number"
+                    min="0"
+                    step="5000"
+                    value={listedModernizationCost}
+                    onChange={(event) => setListedModernizationCost(event.target.value)}
+                    className={styles.fieldInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.cards}>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>AfA Jahre 1–8 (9 % p.a.)</h3>
+                  <div className={styles.value}>{formatCurrency(afaYears1To8)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>AfA Jahre 9–12 (7 % p.a.)</h3>
+                  <div className={styles.value}>{formatCurrency(afaYears9To12)}</div>
+                </article>
+                <article className={styles.card}>
+                  <h3 className={styles.cardTitle}>Vermögensvorteil durch § 7i EStG</h3>
+                  <div className={styles.value}>{formatCurrency(listedWealth - baseWealth)}</div>
                 </article>
               </div>
             </section>
